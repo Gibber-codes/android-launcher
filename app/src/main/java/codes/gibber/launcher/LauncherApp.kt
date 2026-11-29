@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
@@ -72,7 +74,10 @@ fun LauncherApp(
         val pager = rememberPagerState(initialPage = HOME, pageCount = { TABS.size })
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
-        var drawerOpen by remember { mutableStateOf(false) }
+        // Swipe up opens My apps; its search bar opens Search over it.
+        var appsOpen by remember { mutableStateOf(false) }
+        var searchOpen by remember { mutableStateOf(false) }
+        fun closeApps() { appsOpen = false; searchOpen = false }
         var favorites by remember { mutableStateOf(prefs.favorites) }
 
         fun saveFavorites(list: List<String>) {
@@ -105,14 +110,14 @@ fun LauncherApp(
         }
 
         SideEffect {
-            HubLink.open = { drawerOpen = false; hubOpen = true }
-            HubLink.openSettings = { drawerOpen = false; settingsOpen = true }
-            HubLink.openIdeas = { drawerOpen = false; ideasOpen = true }
-            HubGames.open = { id -> drawerOpen = false; gameMenu = id }
+            HubLink.open = { closeApps(); hubOpen = true }
+            HubLink.openSettings = { closeApps(); settingsOpen = true }
+            HubLink.openIdeas = { closeApps(); ideasOpen = true }
+            HubGames.open = { id -> closeApps(); gameMenu = id }
             HubGames.play = { id ->
                 val live = prefs.liveUrl(id)
                 if (live.isNotBlank()) {
-                    drawerOpen = false
+                    closeApps()
                     gamePage = GamePage(live, id)
                 }
             }
@@ -182,7 +187,7 @@ fun LauncherApp(
         // another app it only brings the launcher back as you left it (MainActivity doesn't count that press).
         LaunchedEffect(homePresses) {
             if (homePresses > 0) {
-                drawerOpen = false
+                closeApps()
                 gameMenu = null
                 gamePage = null
                 playerOpen = false
@@ -207,11 +212,13 @@ fun LauncherApp(
 
         // A home screen has nowhere to go back to, so Back goes to Home and stops there.
         BackHandler(enabled = true) { scope.launch { pager.animateScrollToPage(HOME) } }
-        BackHandler(enabled = drawerOpen) { drawerOpen = false }
+        BackHandler(enabled = appsOpen) { appsOpen = false }
+        // Declared last, so it comes first: Back from Search steps back to My apps.
+        BackHandler(enabled = searchOpen) { searchOpen = false }
 
         val cells = remember(apps, groups, moved, hubProjects) { Groups.cells(apps, groups, moved, hubProjects) }
         // Kept the same across redraws, so a swipe under way isn't restarted.
-        val openDrawer = remember { { drawerOpen = true } }
+        val openDrawer = remember { { appsOpen = true } }
         val kit = PageKit(
             apps = apps,
             cells = cells,
@@ -231,18 +238,18 @@ fun LauncherApp(
         // A full-screen page over home hides the logo, so it stops moving.
         val covered = playerOpen || ideasOpen || hubOpen || settingsOpen || gamePage != null
         // The pages fade while the app list slides up over the logo, so its words stand on the logo alone.
-        val drawerShown by animateFloatAsState(if (drawerOpen) 1f else 0f, tween(420, easing = LogoEasing), label = "drawer")
+        val drawerShown by animateFloatAsState(if (appsOpen || searchOpen) 1f else 0f, tween(420, easing = LogoEasing), label = "drawer")
 
-        Box(Modifier.fillMaxSize().logoTaps(logo, enabled = !drawerOpen && !covered)) {
+        Box(Modifier.fillMaxSize().logoTaps(logo, enabled = !appsOpen && !searchOpen && !covered)) {
             OrbBackground()
-            LogoBackground(logo, page = pager.currentPage, raised = drawerOpen, covered = covered)
+            LogoBackground(logo, page = pager.currentPage, raised = appsOpen || searchOpen, covered = covered)
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - drawerShown }.systemBarsPadding()) {
                 // No clock and no bar at the bottom: the tabs are the only thing along an edge.
                 TabsRow(
                     current = pager.currentPage,
                     onPick = { scope.launch { pager.animateScrollToPage(it) } },
                     trailing = {
-                        TabsTrailing(pager.currentPage, onAll = { drawerOpen = true }, onSettings = { settingsOpen = true })
+                        TabsTrailing(pager.currentPage, onAll = { appsOpen = true; searchOpen = true }, onSettings = { settingsOpen = true })
                     },
                     modifier = Modifier.padding(start = 22.dp, end = 16.dp, top = 14.dp),
                 )
@@ -271,22 +278,30 @@ fun LauncherApp(
             }
 
             AnimatedVisibility(
-                visible = drawerOpen,
+                visible = appsOpen && !searchOpen,
                 enter = slideInVertically(tween(420, easing = LogoEasing)) { it },
-                exit = slideOutVertically(tween(420, easing = LogoEasing)) { it },
+                exit = if (searchOpen) fadeOut(tween(200)) else slideOutVertically(tween(420, easing = LogoEasing)) { it },
             ) {
-                AppDrawer(
+                MyApps(
+                    kit = kit,
+                    seenBuild = prefs.seenBuild,
+                    onOpenSearch = { searchOpen = true },
+                    onAddGame = { closeApps(); hubOpen = true },
+                    onClose = { appsOpen = false },
+                )
+            }
+            AnimatedVisibility(visible = searchOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+                Search(
                     // A game with a live app shows once in the list: as the app that plays it.
                     apps = apps.filterNot { a ->
                         HubGames.isMenu(a) && apps.any { HubGames.isLive(it) && HubGames.idOf(it) == HubGames.idOf(a) }
                     },
                     favorites = favorites,
                     onFavoritesChange = ::saveFavorites,
-                    onClose = { drawerOpen = false },
+                    onClose = { searchOpen = false },
                     onAppsChanged = onAppsChanged,
                     seenBuild = prefs.seenBuild,
                     onAskMove = { moving = it },
-                    backdrop = false,
                 )
             }
             if (playerOpen) PlayerScreen(onClose = { playerOpen = false })
