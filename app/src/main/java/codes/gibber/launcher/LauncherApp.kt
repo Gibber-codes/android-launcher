@@ -265,6 +265,7 @@ fun LauncherApp(
             ) {
                 MyApps(
                     kit = kit,
+                    hubUrl = hubUrl,
                     seenBuild = prefs.seenBuild,
                     onOpenSearch = { searchOpen = true },
                     onAddGame = { closeApps(); hubOpen = true },

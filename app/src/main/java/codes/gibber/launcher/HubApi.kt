@@ -41,6 +41,17 @@ data class HubAccount(
 
 data class HubInboxItem(val id: String, val kind: String, val state: String, val note: String?)
 
+/** A Claude Code session waiting on your answer: a question, or work ready for your look ("review"). */
+data class WaitingSession(
+    val title: String,
+    val project: String,
+    val kind: String,
+    val ask: String,
+    val at: Long,
+    /** Its claude.ai link, built from its Remote Control id, or null without one. */
+    val link: String?,
+)
+
 /** What the hub on the PC answers, read the same way its own page reads it. */
 class HubApi(hubUrl: String) {
     private val base: String = Uri.parse(hubUrl).let { "${it.scheme ?: "http"}://${it.encodedAuthority}" }
@@ -154,6 +165,22 @@ class HubApi(hubUrl: String) {
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { Idea(it.optString("key"), it.optString("title"), it.optString("kind")) }
                 ?.takeIf { it.title.isNotBlank() }
+        }
+    }
+
+    /** The sessions waiting on you, newest first (`/api/waiting`, a hub add-on). Null when the hub can't be reached. */
+    suspend fun waiting(): List<WaitingSession>? {
+        val arr = (json("/api/waiting") as? JSONObject)?.optJSONArray("sessions") ?: return null
+        return (0 until arr.length()).mapNotNull { i ->
+            val s = arr.optJSONObject(i) ?: return@mapNotNull null
+            WaitingSession(
+                title = s.optString("title").ifBlank { "Untitled session" },
+                project = s.optString("project"),
+                kind = s.optString("kind"),
+                ask = s.optString("ask"),
+                at = s.optLong("at"),
+                link = s.str("link")?.takeIf { it.startsWith("https://claude.ai/") },
+            )
         }
     }
 
