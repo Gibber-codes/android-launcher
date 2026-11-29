@@ -234,9 +234,10 @@ fun LauncherApp(
         // The pages fade while the app list slides up over the logo, so its words stand on the logo alone.
         val drawerShown by animateFloatAsState(if (appsOpen || searchOpen) 1f else 0f, tween(420, easing = LogoEasing), label = "drawer")
 
-        Box(Modifier.fillMaxSize().logoTaps(logo, enabled = !appsOpen && !searchOpen && !covered)) {
+        val onHome = !appsOpen && !searchOpen && !covered
+        Box(Modifier.fillMaxSize().logoTaps(logo, enabled = onHome).logoSpin(logo, enabled = onHome)) {
             OrbBackground()
-            LogoBackground(logo, raised = appsOpen || searchOpen, covered = covered)
+            LogoBackground(logo, level = if (searchOpen) 2 else if (appsOpen) 1 else 0, covered = covered)
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - drawerShown }.systemBarsPadding()) {
                 // Home is the only page: no tabs, nothing to swipe left or right to.
                 HomePage(

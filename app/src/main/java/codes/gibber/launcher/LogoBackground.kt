@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -61,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.exp
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -74,7 +76,7 @@ import kotlin.math.sqrt
 val LogoEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
-/** What moves the logo: its clock, the head's rise and turn, the last page flick and where the eye looks. */
+/** What moves the logo: its clock, the head's rise and its spin on the bearing, and where the eye looks. */
 @Stable
 class LogoState {
     var time by mutableFloatStateOf(0f)
@@ -85,45 +87,66 @@ class LogoState {
     internal var scope: CoroutineScope? = null
     private var looking: Job? = null
 
-    /** The head's turn about its vertical axis, in radians; set once a frame, so it changes only while turning. */
+    /** The head's turn about its vertical axis, in radians; it changes only while the head turns. */
     internal var yaw by mutableFloatStateOf(0f)
-    private var yawFrom = 0f
-    private var yawTo = 0f
     private val head = HeadPose()
 
-    /**
-     * A page change: the flicker starts, and the head turns on to its next corner from wherever it is.
-     * `dir` is which way: -1 swings the front corner left (a swipe to the next page, right to left), +1
-     * swings it right (back to the page before), so the head follows the finger.
-     */
-    internal fun flick(dir: Int) {
-        yawFrom = turnNow()
-        yawTo += Quarter * dir
-        if (yawTo >= FullTurn) { yawTo -= FullTurn; yawFrom -= FullTurn }
-        if (yawTo <= -FullTurn) { yawTo += FullTurn; yawFrom += FullTurn }
-        flickAt = time
+    /** How fast the head spins on its bearing, in radians a second, and whether a finger is on it. */
+    private var spinVel = 0f
+    private var dragging = false
+
+    /** A finger dragging sideways on Home turns the head under it, its front corner following the finger. */
+    internal fun dragBy(dxPx: Float) {
+        val g = geo ?: return
+        dragging = true
+        yaw += dxPx / (HeadR * g.k)
     }
 
-    /** The turn eases out over 0.5 s from the flicker, its first two steps held so it glitches with it. */
-    internal fun turnNow(): Float {
-        var u = ((time - flickAt) / TurnSeconds).coerceIn(0f, 1f)
-        if (u < 0.3f) u = (u / 0.15f).toInt() * 0.15f
-        val v = 1f - u
-        return yawFrom + (yawTo - yawFrom) * (1f - v * v * v)
+    /**
+     * The finger lets go: the swipe's speed is added to the spin, so a flick while it still turns speeds it
+     * up or turns it back. A real flick glitches red and blue as it starts.
+     */
+    internal fun release(velPx: Float) {
+        val g = geo ?: return
+        dragging = false
+        spinVel = (spinVel + velPx / (HeadR * g.k)).coerceIn(-MaxSpin, MaxSpin)
+        if (abs(spinVel) > 2f) flickAt = time
     }
+
+    /**
+     * Once a frame: the head coasts like a bearing, slowing until it nearly stops, then eases onto the
+     * nearest corner, where it rests as it always has.
+     */
+    internal fun step(dt: Float) {
+        if (dragging) return
+        if (abs(spinVel) > SettleSpeed) {
+            yaw += spinVel * dt
+            spinVel *= exp(-Friction * dt)
+        } else {
+            spinVel = 0f
+            val target = round(yaw / Quarter) * Quarter
+            val gap = target - yaw
+            if (gap != 0f) yaw = if (abs(gap) < 0.0005f) target else yaw + gap * min(1f, dt * 7f)
+        }
+        // Whole turns change nothing that shows, so keep the number small.
+        if (abs(yaw) > FullTurn) yaw -= FullTurn * (yaw / FullTurn).toInt()
+    }
+
+    /** How hard red and blue glitch from the spin, 0 to 1: always while rising or sinking, else by speed. */
+    internal fun spinGlitch(): Float = if (rise.isRunning) 1f else min(1f, abs(spinVel) / FullGlitchSpin)
 
     /**
      * The head's edges for this frame, built once a frame for every copy. It keeps its isometric view
      * all the way up, and spins three whole turns about its upright axis as it rises (back again as it
-     * sinks): fast at first, settling with the rise's own easing, while the colours glitch (`spinning`).
+     * sinks): fast at first, settling with the rise's own easing, while the colours glitch (`spinGlitch`).
      */
     internal fun headEdges(): Path = head.edges(totalYaw(), 0f)
 
-    /** The head's whole turn this frame, in radians: its corner turns plus the spin up or down. */
+    /** The head's whole turn this frame, in radians: its own spin plus the spin up or down. */
     internal fun totalYaw(): Float = yaw + FullTurn * RiseTurns * rise.value
 
-    /** True while the head rises or sinks, when red and blue split and flicker hard. */
-    internal val spinning: Boolean get() = rise.isRunning
+    /** The head's outline this frame, in its own units, for cutting away the base's lines behind it. */
+    internal fun headOutline(): Path = head.outline(totalYaw())
 
     /**
      * Whether the body's red and blue have swapped sides. They swap each time the head passes a corner
@@ -139,12 +162,21 @@ class LogoState {
         if (flipped != bodyFlipped) bodyFlipped = flipped
     }
 
-    /** The head's lift in logo units: the slow bob, plus the rise toward the top. */
+    /**
+     * Where the head sits, in logo units down from where the design draws it: resting on the base on Home
+     * (`rise` 0), in the middle of the screen bobbing gently on My apps (1), at the top on Search (2).
+     */
     internal fun headY(): Float {
+        val g = geo ?: return HeadSeat
+        val r = rise.value
+        val y = if (r <= 1f) HeadSeat + (g.midY - HeadSeat) * r else g.midY + (g.topY - g.midY) * (r - 1f)
         var p = (time / 3.6f) % 2f
         if (p > 1f) p = 2f - p
-        return -12f * CssEaseInOut.transform(p) - rise.value * (geo?.riseUnits ?: 0f)
+        return y - 8f * CssEaseInOut.transform(p) * min(1f, max(0f, r))
     }
+
+    /** How far the body has dropped, in logo units: away below the screen once the head leaves Home. */
+    internal fun bodyDrop(): Float = (geo?.dropUnits ?: 0f) * min(1f, max(0f, rise.value))
 
     /** When the eye last glitched back to the centre: red and blue flicker apart for a moment from then. */
     var eyeGlitchAt by mutableFloatStateOf(-10f)
@@ -209,6 +241,40 @@ class LogoState {
 @Composable
 fun rememberLogoState(): LogoState = remember { LogoState() }
 
+/**
+ * Sideways swipes on Home spin the head on its bearing. It watches the touch without taking it, so taps,
+ * holds and the swipe up work as before.
+ */
+fun Modifier.logoSpin(state: LogoState, enabled: Boolean): Modifier = pointerInput(state, enabled) {
+    if (!enabled) return@pointerInput
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+        val tracker = VelocityTracker()
+        tracker.addPosition(down.uptimeMillis, down.position)
+        var turning = false
+        var last = down.position
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+            tracker.addPosition(change.uptimeMillis, change.position)
+            val moved = change.position - down.position
+            if (!turning) {
+                if (abs(moved.y) > viewConfiguration.touchSlop && abs(moved.y) > abs(moved.x)) break
+                if (abs(moved.x) > viewConfiguration.touchSlop && abs(moved.x) > 1.5f * abs(moved.y)) {
+                    turning = true
+                    last = change.position
+                }
+            } else {
+                state.dragBy(change.position.x - last.x)
+                last = change.position
+            }
+            if (!change.pressed) {
+                if (turning) state.release(tracker.calculateVelocity().x)
+                break
+            }
+        }
+    }
+}
+
 /** Watches taps for the eye without taking them, so the pages and apps get every touch as before. */
 fun Modifier.logoTaps(state: LogoState, enabled: Boolean): Modifier = pointerInput(state, enabled) {
     if (!enabled) return@pointerInput
@@ -226,15 +292,18 @@ fun Modifier.logoTaps(state: LogoState, enabled: Boolean): Modifier = pointerInp
 }
 
 /**
- * The home screen's background: the GibberCodes logo along the bottom under a slight dark glass, as
- * in the design. Its red and blue copies jump together in small steps; the head bobs, spins three
- * fast, glitching turns as it rises toward the top while the app list is open, and its eye locks onto a tap
+ * The home screen's background: the GibberCodes logo under the date line, beneath a slight dark glass, as
+ * in the design. Its red and blue copies jump together in small steps. On Home the head rests on the base,
+ * its sloped edges flush with the base's and the base's lines cut away behind it; a sideways swipe spins it
+ * on a bearing until it settles on a corner, red and blue glitching harder the faster it goes. On My apps
+ * (`level` 1) it spins three fast, glitching turns as it floats to the middle, bobbing, while the body drops
+ * away; on Search (2) it spins again up to the top. Its eye locks onto a tap
  * for a second, glitches back, and now and then glances about on its own. Each moving part is its own layer,
  * drawn once, so a frame only moves layers; only the head's edges are drawn again, and only while it
  * turns. The clock runs only while the launcher is in front and nothing covers home; otherwise it stands still.
  */
 @Composable
-fun LogoBackground(state: LogoState, raised: Boolean, covered: Boolean, modifier: Modifier = Modifier) {
+fun LogoBackground(state: LogoState, level: Int, covered: Boolean, modifier: Modifier = Modifier) {
     var resumed by remember { mutableStateOf(true) }
     val view = LocalView.current
     DisposableEffect(view) {
@@ -251,11 +320,12 @@ fun LogoBackground(state: LogoState, raised: Boolean, covered: Boolean, modifier
         var last = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
-                var t = state.time + ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                var t = state.time + dt
                 // 1260 s holds a whole number of every loop (0.7 and 7.2 s), so the wrap can't be seen.
                 if (t > 1260f) { t -= 1260f; state.flickAt -= 1260f }
                 state.time = t
-                state.yaw = state.turnNow()
+                state.step(dt)
                 state.trackFlip()
                 last = now
             }
@@ -264,8 +334,8 @@ fun LogoBackground(state: LogoState, raised: Boolean, covered: Boolean, modifier
     LaunchedEffect(running) {
         if (running) state.idleGlances()
     }
-    LaunchedEffect(raised) {
-        state.rise.animateTo(if (raised) 1f else 0f, tween(550, easing = LogoEasing))
+    LaunchedEffect(level) {
+        state.rise.animateTo(level.toFloat(), tween(650, easing = LogoEasing))
     }
     val scope = rememberCoroutineScope()
 
@@ -334,18 +404,20 @@ private fun flickStep(state: LogoState): Int {
     return when { e < 0f || e > 1f -> 3; e < 0.3f -> 0; e < 0.6f -> 1; e < 0.9f -> 2; else -> 3 }
 }
 
-/** While the head spins up or down, red and blue jump apart through the flicker's steps 24 times a second. */
+/** While the head spins, red and blue jump apart through the flicker's steps 24 times a second. */
 private fun spinStep(state: LogoState) = (state.time * 24f).toInt() % 3
 
 private fun copyX(state: LogoState, ink: Ink): Float {
     if (!ink.jumps) return 0f
-    val spin = if (state.spinning) FlickX[spinStep(state)] * SpinSplit * ink.flick else 0f
+    val g = state.spinGlitch()
+    val spin = if (g > 0f) FlickX[spinStep(state)] * SpinSplit * ink.flick * g else 0f
     return JumpX[jumpStep(state.time)] + FlickX[flickStep(state)] * ink.flick + spin
 }
 
 private fun copyY(state: LogoState, ink: Ink): Float {
     if (!ink.jumps) return 0f
-    val spin = if (state.spinning) FlickY[spinStep(state)] * SpinSplit * ink.flick else 0f
+    val g = state.spinGlitch()
+    val spin = if (g > 0f) FlickY[spinStep(state)] * SpinSplit * ink.flick * g else 0f
     return JumpY[jumpStep(state.time)] + FlickY[flickStep(state)] * ink.flick + spin
 }
 
@@ -376,7 +448,8 @@ private fun LogoCopy(geo: LogoGeo, state: LogoState, ink: Ink, glow: Boolean = f
             .fillMaxSize()
             .graphicsLayer {
                 translationX = copyX(state, ink) * geo.k
-                translationY = copyY(state, ink) * geo.k
+                // The body drops away below the screen when the head leaves Home; the head takes it back.
+                translationY = (copyY(state, ink) + state.bodyDrop()) * geo.k
             }
             .drawWithCache {
                 val thick = Stroke(18f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -388,12 +461,27 @@ private fun LogoCopy(geo: LogoGeo, state: LogoState, ink: Ink, glow: Boolean = f
                     // Swapped, the body's red and blue sit on each other's side, bricks shifted the other way too.
                     val side = if (state.bodyFlipped) -1f else 1f
                     inLogo(geo, ink.dx * side) {
-                        if (glow) {
-                            drawGlow(LogoArt.base, ink.color, glows.thickWide, glows.thickNear)
-                            translate(left = ink.brickDx * side) { drawGlow(LogoArt.bricks, ink.color, glows.thinWide, glows.thinNear) }
+                        fun body() {
+                            if (glow) {
+                                drawGlow(LogoArt.base, ink.color, glows.thickWide, glows.thickNear)
+                                translate(left = ink.brickDx * side) { drawGlow(LogoArt.bricks, ink.color, glows.thinWide, glows.thinNear) }
+                            } else {
+                                drawPath(LogoArt.base, ink.color, style = thick)
+                                translate(left = ink.brickDx * side) { drawPath(LogoArt.bricks, ink.color, style = thin) }
+                            }
+                        }
+                        // Resting on Home, the head sits in front of the base: its lines don't show through the
+                        // head. Read only there, so the body isn't redrawn every frame while the head floats.
+                        if (state.rise.value == 0f) {
+                            val hx = headOffX(state, ink) - ink.dx * side
+                            val hy = HeadSeat + headOffY(state, ink) - 46f
+                            translate(left = hx, top = hy) {
+                                clipPath(state.headOutline(), ClipOp.Difference) {
+                                    translate(left = -hx, top = -hy) { body() }
+                                }
+                            }
                         } else {
-                            drawPath(LogoArt.base, ink.color, style = thick)
-                            translate(left = ink.brickDx * side) { drawPath(LogoArt.bricks, ink.color, style = thin) }
+                            body()
                         }
                     }
                 }
@@ -405,7 +493,7 @@ private fun LogoCopy(geo: LogoGeo, state: LogoState, ink: Ink, glow: Boolean = f
                 .graphicsLayer {
                     // The head is drawn at the copy's own offset; this moves it round the white one instead.
                     translationX = (headOffX(state, ink) - ink.dx) * geo.k
-                    translationY = (state.headY() + headOffY(state, ink)) * geo.k
+                    translationY = (state.headY() + headOffY(state, ink) - state.bodyDrop()) * geo.k
                 }
                 .drawWithCache {
                     val thick = Stroke(18f, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -475,26 +563,41 @@ private fun DrawScope.inLogo(geo: LogoGeo, dx: Float, block: DrawScope.() -> Uni
     }, block)
 }
 
-/** Where the logo sits: 16 dp in from the sides and the bottom, as wide as that leaves. */
+/**
+ * Where the logo sits: the whole pyramid (head on base, design units 82 to 430 across, 94 to 484 down)
+ * just under the date line, 16 dp in from the sides, and clear of the music and apps along the bottom.
+ */
 internal class LogoGeo(w: Float, h: Float, pad: Float) {
-    val k = min((w - 2f * pad) / 402f, (h - 2f * pad) / 526f)
-    val originX = (w - 402f * k) / 2f - 55f * k
-    val originY = h - pad - 526f * k + 26f * k
+    private val top = 0.11f * h
+    private val bottom = 0.66f * h
+    val k = min((w - 2f * pad) / 348f, (bottom - top) / 390.46f)
+    val originX = (w - 348f * k) / 2f - 82f * k
+    val originY = top - 94f * k
     fun x(u: Float) = originX + u * k
     fun y(u: Float) = originY + u * k
 
-    /** How far the head rises: its top ends near the top, where the design's ends on its 844 tall phone. */
-    val riseUnits = max(0f, (y(-17f) - 0.077f * h) / k)
+    /** The head's place on My apps: its eye a little above the middle of the screen. */
+    val midY = (0.42f * h - originY) / k - 99.18f
+    /** Its place on Search: its top near the top of the screen. */
+    val topY = (0.06f * h - originY) / k + 8f
+    /** How far the body drops: its top below the bottom of the screen. */
+    val dropUnits = max(0f, (h - y(177.4f)) / k + 24f)
     val leftHalf: Shape = Half(x(256f), left = true)
     val rightHalf: Shape = Half(x(256f), left = false)
 }
 
 private const val Quarter = 1.5707964f
 private const val FullTurn = 6.2831855f
-private const val TurnSeconds = 0.5f
+/** The head's drop from where the design draws it onto the base, whose top it then fits exactly. */
+private const val HeadSeat = 102f
+/** The bearing: how quickly a spin dies away, the speed it settles from, the fastest it goes, and the speed of a full glitch. */
+private const val Friction = 1.2f
+private const val SettleSpeed = 0.7f
+private const val MaxSpin = 45f
+private const val FullGlitchSpin = 14f
 /** Whole turns the head spins while it rises or sinks: fast enough to blur, and it lands on the same view. */
 private const val RiseTurns = 3f
-/** How much harder than a page flicker red and blue split while the head spins. */
+/** How much harder than a tap's flicker red and blue split while the head spins. */
 private const val SpinSplit = 1.6f
 /** The red and blue pupils sit this share of their copy's offset from the white one, tighter than the rest. */
 private const val PupilPull = 0.4f
@@ -561,6 +664,31 @@ private class HeadPose {
     private fun corner(i: Int, bx: Float, bz: Float, ca: Float, sa: Float) {
         x[i] = 256f + bx
         y[i] = 145.18f - (HeadBaseY * ca - bz * sa)
+    }
+
+    private val hull = Path()
+
+    /** The head's outline at a turn: the hull of its five points, for hiding what is behind it. */
+    fun outline(yaw: Float): Path {
+        edges(yaw, 0f)
+        // Monotone chain over five points: sort by x, then build the lower and upper hulls.
+        val order = (0..4).sortedWith(compareBy({ x[it] }, { y[it] }))
+        val chain = IntArray(10)
+        var n = 0
+        for (i in order) {
+            while (n >= 2 && cross(chain[n - 2], chain[n - 1], i) <= 0f) n--
+            chain[n++] = i
+        }
+        val lower = n + 1
+        for (i in order.reversed().drop(1)) {
+            while (n >= lower && cross(chain[n - 2], chain[n - 1], i) <= 0f) n--
+            chain[n++] = i
+        }
+        hull.reset()
+        hull.moveTo(x[chain[0]], y[chain[0]])
+        for (j in 1 until n - 1) hull.lineTo(x[chain[j]], y[chain[j]])
+        hull.close()
+        return hull
     }
 
     private fun cross(a: Int, b: Int, c: Int): Float =
