@@ -211,8 +211,8 @@ object Speakers {
 }
 
 /**
- * The music screen's row of four, under the play controls: Spotify, your speaker, your earbuds
- * and Bluetooth, then the volume. The speaker and earbuds light up orange while connected, with a
+ * The music screen's row of three, under the play controls: your speaker, your earbuds and
+ * Bluetooth, then the volume. Spotify sits beside the music on Home instead. The speaker and earbuds light up orange while connected, with a
  * battery ring when the phone knows their level, and a tap opens their app. A tap on Bluetooth
  * switches it on or off; holding it opens the Bluetooth pop-up.
  */
@@ -226,7 +226,6 @@ fun MusicButtons() {
     var note by remember { mutableStateOf<String?>(null) }
     var wantOff by remember { mutableStateOf(false) }
     var askedOffAt by remember { mutableStateOf(0L) }
-    val spotify = remember { NowPlaying.spotifyIcon(context) }
 
     fun popupInstead(why: String) {
         note = why
@@ -305,12 +304,6 @@ fun MusicButtons() {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SquareButton("Open Spotify", Dark.Frost, Modifier.weight(1f), onTap = {
-                note = if (NowPlaying.openSpotify(context)) null else "Spotify couldn't be opened."
-            }) {
-                if (spotify != null) Image(spotify, contentDescription = null, modifier = Modifier.size(30.dp))
-                else Glyph(Glyphs.Play, 22.dp, Color.White)
-            }
             Speakers.ALL.forEach { gear ->
                 val lit = gear in connected
                 val battery = if (lit) polled[gear] ?: heard[gear] else null

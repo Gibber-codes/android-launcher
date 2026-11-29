@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Gibber Settings: where the hub runs, which chat Talk to Claude opens for each project, and the launcher's build. */
+/** Gibber Settings: where the hub runs, the app-launcher Talk button, the channel each Talk button opens, and the launcher's build. */
 @Composable
 fun SettingsScreen(
     prefs: Prefs,
@@ -104,9 +105,10 @@ fun SettingsScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Head("Chats Talk to Claude opens")
-                chats
-                val projects = listOf("dev" to "Dev page") + prefs.hubGames
+                Head("Channels Talk to Claude opens")
+                key(chats) { TalkToClaude(prefs, Prefs.LAUNCHER_CHANNEL, "app-launcher") }
+                val projects = listOf(Prefs.EVERYTHING_CHANNEL to "Everything (Home's mic)", Prefs.LAUNCHER_CHANNEL to "app-launcher") +
+                    prefs.hubGames
                 projects.forEach { (id, name) ->
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),

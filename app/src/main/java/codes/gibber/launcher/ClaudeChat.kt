@@ -88,21 +88,24 @@ object ClaudeChat {
 }
 
 /**
- * One wide tap at the top of the Dev page that opens your chat with Claude. Hold it to paste the
- * link of the chat it should open.
+ * A wide Talk button that opens a Claude Duet channel (Settings has one for app-launcher). Hold it to
+ * paste the channel's link; with none yet, a tap asks for it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TalkToClaude(prefs: Prefs) {
+fun TalkToClaude(prefs: Prefs, channel: String, name: String) {
     val context = LocalContext.current
-    var link by remember { mutableStateOf(prefs.chatLink("dev")) }
+    var link by remember { mutableStateOf(prefs.chatLink(channel)) }
     var editing by remember { mutableStateOf(false) }
     // No box, as in the design: a small lit circle with a microphone, and the words beside it.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = { ClaudeChat.open(context, link) }, onLongClick = { editing = true })
+            .combinedClickable(
+                onClick = { if (link.isBlank()) editing = true else ClaudeChat.open(context, link) },
+                onLongClick = { editing = true },
+            )
             .padding(vertical = 4.dp),
     ) {
         Box(
@@ -122,15 +125,48 @@ fun TalkToClaude(prefs: Prefs) {
         Column(Modifier.weight(1f), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
             Text("Talk to Claude", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (link.isBlank()) "Hold to set the chat it opens" else "Opens app-launcher · hold to change",
+                if (link.isBlank()) "Tap to set the $name channel" else "Opens $name · hold to change",
                 color = Dark.W62,
                 fontSize = 12.sp,
             )
         }
     }
     if (editing) {
-        ChatLinkDialog("Dev", link, onClose = { editing = false }) {
-            prefs.setChatLink("dev", it)
+        ChatLinkDialog(name, link, onClose = { editing = false }) {
+            prefs.setChatLink(channel, it)
+            link = it
+        }
+    }
+}
+
+/** Home's small Talk mic, at the end of the date line: it opens the Everything channel. Hold to paste its link. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TalkMic(prefs: Prefs, channel: String = Prefs.EVERYTHING_CHANNEL, name: String = "Everything") {
+    val context = LocalContext.current
+    var link by remember { mutableStateOf(prefs.chatLink(channel)) }
+    var editing by remember { mutableStateOf(false) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    0f to androidx.compose.ui.graphics.lerp(Dark.Mix, Color.White, 0.4f),
+                    0.55f to Dark.Mix,
+                    1f to Dark.Blue,
+                )
+            )
+            .combinedClickable(
+                onClickLabel = "Talk to Claude in $name",
+                onClick = { if (link.isBlank()) editing = true else ClaudeChat.open(context, link) },
+                onLongClick = { editing = true },
+            ),
+    ) { Glyph(Glyphs.Mic, 16.dp, Color.White) }
+    if (editing) {
+        ChatLinkDialog(name, link, onClose = { editing = false }) {
+            prefs.setChatLink(channel, it)
             link = it
         }
     }
@@ -143,10 +179,10 @@ fun ChatLinkDialog(project: String, current: String, onClose: () -> Unit, onSave
     var draft by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Claude chat for $project") },
+        title = { Text("Claude Duet channel: $project") },
         text = {
             Column {
-                Text("Paste the link of the chat this opens. Leave it empty to just open Claude.", fontSize = 13.sp)
+                Text("Paste the link of the channel this opens. Leave it empty to just open Claude.", fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = draft,

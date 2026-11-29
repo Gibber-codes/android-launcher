@@ -84,9 +84,14 @@ class Prefs(context: Context) {
     fun liveUrl(game: String): String = sp.getString("game_live_$game", "")!!
     fun setLiveUrl(game: String, url: String) = sp.edit().putString("game_live_$game", url.trim()).apply()
 
-    /** The Claude chat link you pasted for a project ("dev" for the Dev page's own), or "". */
+    /**
+     * The Claude Duet channel link you pasted for a project, or "". The app-launcher channel keeps
+     * the link the old Dev page's Talk button had.
+     */
     fun chatLink(project: String): String =
-        sp.getString("chat_link_$project", null) ?: STARTING_CHATS[project].orEmpty()
+        sp.getString("chat_link_$project", null)
+            ?: (if (project == LAUNCHER_CHANNEL) sp.getString("chat_link_dev", null) else null)
+            ?: STARTING_CHATS[project].orEmpty()
     fun setChatLink(project: String, url: String) = sp.edit().putString("chat_link_$project", url.trim()).apply()
 
     /** Older versions you saved for a game: name to address. */
@@ -132,9 +137,13 @@ class Prefs(context: Context) {
         const val HOME_HUB = "http://100.112.100.42:5175"
         const val OLD_HOME = "192.168.1.216"
 
+        /** The Claude Duet channels the Talk buttons open: Home's, and Settings' for the launcher. */
+        const val EVERYTHING_CHANNEL = "everything"
+        const val LAUNCHER_CHANNEL = "app-launcher"
+
         /** Chats made for a project before you set one here; a link you save or clear replaces it. */
         val STARTING_CHATS = mapOf(
-            "dev" to "https://claude.ai/messages/chan_01VgWu5jsjdmdRX1ruft5fHX",
+            LAUNCHER_CHANNEL to "https://claude.ai/messages/chan_01VgWu5jsjdmdRX1ruft5fHX",
             "dead-tide" to "https://claude.ai/messages/chan_018pCSnEXzVGWzmqMBh91Byk",
         )
     }

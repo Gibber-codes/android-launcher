@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -93,7 +94,46 @@ object Cal {
     }
 }
 
-/** Home's month: it fills the space it's given, with each day's first event and the next one under it. */
+/**
+ * Home's date line: today's date as MM/DD/YY, then whatever sits at its right end (the Talk mic). A tap on
+ * the date opens the month and your next event in a pop-up; tapping outside closes it.
+ */
+@Composable
+fun DateLine(modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+    var open by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f).clickable(onClickLabel = "Open the month") { open = true }.padding(vertical = 8.dp),
+        ) {
+            Box(Modifier.width(3.dp).height(16.dp).background(Brush.verticalGradient(listOf(Dark.Blue, Dark.Red))))
+            Text(
+                today.format(DateTimeFormatter.ofPattern("MM/dd/yy", Locale.US)),
+                color = Color.White,
+                fontFamily = Dark.Mono,
+                fontSize = 15.sp,
+                letterSpacing = 0.9.sp,
+            )
+            Text(
+                today.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())).uppercase(),
+                color = Dark.W62,
+                fontFamily = Dark.Mono,
+                fontSize = 11.sp,
+                letterSpacing = 0.72.sp,
+            )
+        }
+        trailing()
+    }
+    if (open) {
+        Dialog(onDismissRequest = { open = false }) {
+            CalendarCard(Modifier.height(440.dp).background(Dark.Pane))
+        }
+    }
+}
+
+/** The month, in the date line's pop-up: each day's first event, and the next one under it. */
 @Composable
 fun CalendarCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
