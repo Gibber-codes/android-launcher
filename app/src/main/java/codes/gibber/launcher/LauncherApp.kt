@@ -241,6 +241,7 @@ fun LauncherApp(
                 // Home is the only page: no tabs, nothing to swipe left or right to.
                 HomePage(
                     kit,
+                    prefs,
                     onOpenPlayer = { playerOpen = true },
                     onHoldEmpty = { wallMenu = true },
                     widgets = {

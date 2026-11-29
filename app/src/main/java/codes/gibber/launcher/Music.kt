@@ -315,7 +315,7 @@ fun Cover(art: Bitmap?, size: Dp) {
     }
 }
 
-/** Home's music: the song, where it plays, and back, play and next. Tap it to open the music screen. */
+/** Home's music: the song, where it plays, and back, play and next, with no picture. Tap it to open the music screen. */
 @Composable
 fun MusicCard(onOpen: () -> Unit) {
     val context = LocalContext.current
@@ -329,9 +329,8 @@ fun MusicCard(onOpen: () -> Unit) {
             .fillMaxWidth()
             .frost()
             .clickable(onClick = onOpen)
-            .padding(start = 7.dp, top = 7.dp, bottom = 7.dp, end = 12.dp),
+            .padding(start = 14.dp, top = 7.dp, bottom = 7.dp, end = 12.dp),
     ) {
-        Cover(track?.art, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 track?.title?.ifBlank { null } ?: "Music",
@@ -355,6 +354,20 @@ fun MusicCard(onOpen: () -> Unit) {
             }
             TapGlyph(Glyphs.Next, 18.dp) { NowPlaying.press(context, KeyEvent.KEYCODE_MEDIA_NEXT) }
         }
+    }
+}
+
+/** Spotify's own icon beside Home's music: a tap opens Spotify, or its Play Store page. */
+@Composable
+fun SpotifyButton(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val icon = remember { NowPlaying.spotifyIcon(context) }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(54.dp).frost().clickable { NowPlaying.openSpotify(context) },
+    ) {
+        if (icon != null) Image(icon, contentDescription = "Open Spotify", modifier = Modifier.size(30.dp))
+        else Glyph(Glyphs.Play, 22.dp, Color.White)
     }
 }
 

@@ -61,11 +61,12 @@ private fun SectionList(kit: PageKit, names: List<String>, onHold: () -> Unit = 
 }
 
 /**
- * Home: the music, a month calendar that fills the page, and its eight apps. Hold empty space for
- * the widget menu; any widgets you added sit above the calendar.
+ * Home: the date line with the Talk mic, open space where the logo stands, the music with Spotify
+ * beside it, and the eight apps. Hold empty space for the widget menu; any widgets you added sit under
+ * the date line.
  */
 @Composable
-fun HomePage(kit: PageKit, onOpenPlayer: () -> Unit, onHoldEmpty: () -> Unit, widgets: @Composable () -> Unit) {
+fun HomePage(kit: PageKit, prefs: Prefs, onOpenPlayer: () -> Unit, onHoldEmpty: () -> Unit, widgets: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     // Holding an app opens its own menu; this keeps that hold from also opening the widget menu.
     val lastAppHold = remember { longArrayOf(0L) }
@@ -84,9 +85,13 @@ fun HomePage(kit: PageKit, onOpenPlayer: () -> Unit, onHoldEmpty: () -> Unit, wi
             }
             .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 10.dp),
     ) {
-        MusicCard(onOpenPlayer)
+        DateLine { TalkMic(prefs) }
         widgets()
-        CalendarCard(Modifier.weight(1f))
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { MusicCard(onOpenPlayer) }
+            SpotifyButton()
+        }
         SectionList(kit, listOf("Apps")) { lastAppHold[0] = System.currentTimeMillis() }
     }
 }

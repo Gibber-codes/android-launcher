@@ -40,9 +40,11 @@ import kotlin.math.abs
 @Composable
 fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: () -> Unit, onClose: () -> Unit) {
     val scroll = rememberScrollState()
-    // Home's own section, the apps you removed, and the games (they have their own section) stay out.
+    // Home's own section, the apps you removed, the games (they have their own section) and Spotify
+    // (it sits beside Home's music) stay out.
     val mine = remember(kit.cells) {
         kit.cells.filterKeys { it != HOME_SECTION && it != Sections.HIDDEN }.values.flatten()
+            .mapNotNull { c -> withoutSpotify(c) }
             .filterNot { it is Cell.One && HubGames.isGame(it.app) }
             .sortedBy { c -> (if (c is Cell.Many) c.group.name else (c as Cell.One).app.label).lowercase() }
     }
@@ -76,6 +78,22 @@ fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: ()
         }
     }
 }
+
+/** A cell without Spotify: gone if it was Spotify, a single app if a group is left with one. */
+private fun withoutSpotify(c: Cell): Cell? = when (c) {
+    is Cell.One -> c.takeUnless { it.app.packageName == SPOTIFY_PACKAGE }
+    is Cell.Many -> {
+        val left = c.apps.filterNot { it.packageName == SPOTIFY_PACKAGE }
+        when {
+            left.size == c.apps.size -> c
+            left.size >= 2 -> c.copy(apps = left)
+            left.size == 1 -> Cell.One(left.first())
+            else -> null
+        }
+    }
+}
+
+private const val SPOTIFY_PACKAGE = "com.spotify.music"
 
 /** Games: each of your games, tapped for its pop-up, then a spot for adding the next one. */
 @Composable
