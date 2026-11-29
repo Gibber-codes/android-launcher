@@ -2,22 +2,14 @@ package codes.gibber.launcher
 
 import android.content.pm.ApplicationInfo
 
-/** A page you swipe to, holding its own sections. */
-data class LauncherPage(val name: String, val sections: List<String>, val workspace: Boolean)
-
-/** The pages and their sections, in order. Hidden apps stay in the app list only. */
+/**
+ * Which section each app is in. Home's is "Apps"; every other section shows together in My apps (the
+ * others are guesses kept so apps you moved stay put). Hidden apps show only in Search.
+ */
 object Sections {
     const val HIDDEN = "Hidden"
-
-    val PAGES = listOf(
-        // Home holds eight apps; every other app waits in Search and the swipe-up list
-        // (Social, Play, Maps, Work, Tools and Other are guesses that don't show on a page).
-        LauncherPage("Home", listOf("Apps"), workspace = false),
-        LauncherPage("Dev", listOf("My games", "Dev tools"), workspace = true),
-        LauncherPage("Mechanic", listOf("Jobs", "Parts", "Mechanic tools"), workspace = true),
-    )
-
-    val ALL = PAGES.flatMap { it.sections }
+    /** Where "Move to My apps" puts an app. */
+    const val MY_APPS = "My apps"
 
     /**
      * Names used before, kept so apps you already moved stay put. Home's old Contact, Money and
