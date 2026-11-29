@@ -137,10 +137,6 @@ class Prefs(context: Context) {
         const val HOME_HUB = "http://100.112.100.42:5175"
         const val OLD_HOME = "192.168.1.216"
 
-        /** The Claude Duet channels the Talk buttons open: Home's, and Settings' for the launcher. */
-        const val EVERYTHING_CHANNEL = "everything"
-        const val LAUNCHER_CHANNEL = "app-launcher"
-
         /** Chats made for a project before you set one here; a link you save or clear replaces it. */
         val STARTING_CHATS = mapOf(
             LAUNCHER_CHANNEL to "https://claude.ai/messages/chan_01VgWu5jsjdmdRX1ruft5fHX",

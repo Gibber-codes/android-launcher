@@ -142,7 +142,7 @@ fun TalkToClaude(prefs: Prefs, channel: String, name: String) {
 /** Home's small Talk mic, at the end of the date line: it opens the Everything channel. Hold to paste its link. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TalkMic(prefs: Prefs, channel: String = Prefs.EVERYTHING_CHANNEL, name: String = "Everything") {
+fun TalkMic(prefs: Prefs, channel: String = EVERYTHING_CHANNEL, name: String = "Everything") {
     val context = LocalContext.current
     var link by remember { mutableStateOf(prefs.chatLink(channel)) }
     var editing by remember { mutableStateOf(false) }
@@ -222,3 +222,7 @@ fun MicMark(size: Dp) {
         drawLine(ink, Offset(w * 0.5f, h * 0.62f), Offset(w * 0.5f, h * 0.74f), strokeWidth = line, cap = StrokeCap.Round)
     }
 }
+
+/** The Claude Duet channels the Talk buttons open: Home's mic, and Settings' button for the launcher. */
+const val EVERYTHING_CHANNEL = "everything"
+const val LAUNCHER_CHANNEL = "app-launcher"
