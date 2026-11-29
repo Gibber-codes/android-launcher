@@ -316,7 +316,7 @@ private fun EditBar(count: Int, canMerge: Boolean, onRemove: () -> Unit, onMerge
     }
 }
 
-/** Where an app can go: every section on every page, or hidden from the pages. */
+/** Where an app can go: Home, My apps, or hidden (it stays in Search). */
 @Composable
 fun MoveDialog(
     app: AppEntry,
@@ -331,29 +331,21 @@ fun MoveDialog(
         title = { Text("Move ${app.label}") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                Sections.PAGES.forEach { page ->
+                // Home, or My apps, where every app not on Home goes.
+                listOf("Home" to HOME_SECTION, "My apps" to Sections.MY_APPS).forEach { (label, name) ->
+                    val here = if (name == HOME_SECTION) current == HOME_SECTION else current != HOME_SECTION && current != Sections.HIDDEN
                     Text(
-                        page.name.uppercase(),
-                        color = Dark.W62,
-                        fontFamily = Dark.Mono,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                        if (here) "$label  (here now)" else label,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onMove(app, name); onDismiss() }
+                            .padding(vertical = 9.dp),
                     )
-                    page.sections.forEach { name ->
-                        Text(
-                            if (name == current) "$name  (here now)" else name,
-                            color = Color.White,
-                            fontSize = 17.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onMove(app, name); onDismiss() }
-                                .padding(vertical = 9.dp),
-                        )
-                    }
                 }
                 Text(
-                    if (current == Sections.HIDDEN) "Hidden  (here now)" else "Hide it (stays in the app list)",
+                    if (current == Sections.HIDDEN) "Hidden  (here now)" else "Hide it (stays in Search)",
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 16.sp,
                     modifier = Modifier

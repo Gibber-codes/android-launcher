@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,8 +68,6 @@ fun LauncherApp(
     onAppsChanged: () -> Unit = {},
 ) {
     MaterialTheme(colorScheme = DarkScheme, shapes = Square) {
-        val pager = rememberPagerState(initialPage = HOME, pageCount = { TABS.size })
-        val scope = rememberCoroutineScope()
         val context = LocalContext.current
         // Swipe up opens My apps; its search bar opens Search over it.
         var appsOpen by remember { mutableStateOf(false) }
@@ -183,7 +178,7 @@ fun LauncherApp(
             }
         }
 
-        // Pressing Home on the launcher brings you to the Home page, with nothing open over it. From
+        // Pressing Home on the launcher brings you to Home, with nothing open over it. From
         // another app it only brings the launcher back as you left it (MainActivity doesn't count that press).
         LaunchedEffect(homePresses) {
             if (homePresses > 0) {
@@ -194,7 +189,6 @@ fun LauncherApp(
                 ideasOpen = false
                 hubOpen = false
                 settingsOpen = false
-                pager.animateScrollToPage(HOME)
             }
         }
         // A Music group holding Spotify and the JBL app, made once both are installed.
@@ -210,8 +204,8 @@ fun LauncherApp(
             prefs.musicMade = true
         }
 
-        // A home screen has nowhere to go back to, so Back goes to Home and stops there.
-        BackHandler(enabled = true) { scope.launch { pager.animateScrollToPage(HOME) } }
+        // A home screen has nowhere to go back to, so Back on Home does nothing.
+        BackHandler(enabled = true) { }
         BackHandler(enabled = appsOpen) { appsOpen = false }
         // Declared last, so it comes first: Back from Search steps back to My apps.
         BackHandler(enabled = searchOpen) { searchOpen = false }
@@ -242,39 +236,24 @@ fun LauncherApp(
 
         Box(Modifier.fillMaxSize().logoTaps(logo, enabled = !appsOpen && !searchOpen && !covered)) {
             OrbBackground()
-            LogoBackground(logo, page = pager.currentPage, raised = appsOpen || searchOpen, covered = covered)
+            LogoBackground(logo, raised = appsOpen || searchOpen, covered = covered)
             Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - drawerShown }.systemBarsPadding()) {
-                // No clock and no bar at the bottom: the tabs are the only thing along an edge.
-                TabsRow(
-                    current = pager.currentPage,
-                    onPick = { scope.launch { pager.animateScrollToPage(it) } },
-                    trailing = {
-                        TabsTrailing(pager.currentPage, onAll = { appsOpen = true; searchOpen = true }, onSettings = { settingsOpen = true })
-                    },
-                    modifier = Modifier.padding(start = 22.dp, end = 16.dp, top = 14.dp),
-                )
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { i ->
-                    when (i) {
-                        0 -> SearchPage(kit, launches)
-                        HOME -> HomePage(
-                            kit,
-                            onOpenPlayer = { playerOpen = true },
-                            onHoldEmpty = { wallMenu = true },
-                            widgets = {
-                                WidgetArea(
-                                    ids = widgetIds,
-                                    onIdsChange = { widgetIds = it; prefs.widgets = it },
-                                    picking = pickingWidget,
-                                    onPickingChange = { pickingWidget = it },
-                                    removing = removingWidget,
-                                    onRemovingChange = { removingWidget = it },
-                                )
-                            },
+                // Home is the only page: no tabs, nothing to swipe left or right to.
+                HomePage(
+                    kit,
+                    onOpenPlayer = { playerOpen = true },
+                    onHoldEmpty = { wallMenu = true },
+                    widgets = {
+                        WidgetArea(
+                            ids = widgetIds,
+                            onIdsChange = { widgetIds = it; prefs.widgets = it },
+                            picking = pickingWidget,
+                            onPickingChange = { pickingWidget = it },
+                            removing = removingWidget,
+                            onRemovingChange = { removingWidget = it },
                         )
-                        2 -> DevPage(kit, prefs, hubUrl, onOpenIdeas = { ideasOpen = true })
-                        else -> MechanicPage(kit)
-                    }
-                }
+                    },
+                )
             }
 
             AnimatedVisibility(
@@ -386,5 +365,3 @@ fun LauncherApp(
     }
 }
 
-/** Home's place among the tabs: Search is to its left, Dev and Mechanic to its right. */
-const val HOME = 1

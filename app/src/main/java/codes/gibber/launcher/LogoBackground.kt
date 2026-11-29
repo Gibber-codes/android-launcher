@@ -227,15 +227,14 @@ fun Modifier.logoTaps(state: LogoState, enabled: Boolean): Modifier = pointerInp
 
 /**
  * The home screen's background: the GibberCodes logo along the bottom under a slight dark glass, as
- * in the design. Its red and blue copies jump together in small steps and flicker apart when the page
- * changes; the head bobs, turns one corner with each flicker (its way set by the swipe's), spins three
+ * in the design. Its red and blue copies jump together in small steps; the head bobs, spins three
  * fast, glitching turns as it rises toward the top while the app list is open, and its eye locks onto a tap
  * for a second, glitches back, and now and then glances about on its own. Each moving part is its own layer,
  * drawn once, so a frame only moves layers; only the head's edges are drawn again, and only while it
  * turns. The clock runs only while the launcher is in front and nothing covers home; otherwise it stands still.
  */
 @Composable
-fun LogoBackground(state: LogoState, page: Int, raised: Boolean, covered: Boolean, modifier: Modifier = Modifier) {
+fun LogoBackground(state: LogoState, raised: Boolean, covered: Boolean, modifier: Modifier = Modifier) {
     var resumed by remember { mutableStateOf(true) }
     val view = LocalView.current
     DisposableEffect(view) {
@@ -267,11 +266,6 @@ fun LogoBackground(state: LogoState, page: Int, raised: Boolean, covered: Boolea
     }
     LaunchedEffect(raised) {
         state.rise.animateTo(if (raised) 1f else 0f, tween(550, easing = LogoEasing))
-    }
-    val lastPage = remember { intArrayOf(page) }
-    LaunchedEffect(page) {
-        if (page != lastPage[0]) state.flick(if (page > lastPage[0]) -1 else 1)
-        lastPage[0] = page
     }
     val scope = rememberCoroutineScope()
 
