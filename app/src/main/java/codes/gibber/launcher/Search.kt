@@ -3,8 +3,6 @@ package codes.gibber.launcher
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -26,20 +25,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -48,17 +46,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** A line of the list: a letter's heading, or an app. */
-private sealed class DrawerLine(val key: String) {
-    class Letter(val c: Char) : DrawerLine("letter-$c")
-    class App(val app: AppEntry) : DrawerLine(app.key)
+private sealed class SearchLine(val key: String) {
+    class Letter(val c: Char) : SearchLine("letter-$c")
+    class App(val app: AppEntry) : SearchLine(app.key)
 }
 
-/** All apps: every app A to Z, with search and the alphabet down the right side. Swipe down or Back to close. */
+/**
+ * Search, opened from the search bar in My apps: every app A to Z with the letters down the right side,
+ * and the search bar still at the bottom, ready to type in. Swipe down or Back to step back to My apps.
+ */
 @Composable
-fun AppDrawer(
+fun Search(
     apps: List<AppEntry>,
     favorites: List<String>,
     onFavoritesChange: (List<String>) -> Unit,
@@ -66,8 +66,6 @@ fun AppDrawer(
     onAppsChanged: () -> Unit = {},
     seenBuild: Int = 0,
     onAskMove: (AppEntry) -> Unit = {},
-    // Off on home, where the list slides up over the launcher's own background and its logo.
-    backdrop: Boolean = true,
 ) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -75,62 +73,70 @@ fun AppDrawer(
         if (query.isBlank()) apps else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
     }
     val lines = remember(shown, query) {
-        if (query.isNotBlank()) shown.map { DrawerLine.App(it) }
-        else buildList<DrawerLine> {
+        if (query.isNotBlank()) shown.map { SearchLine.App(it) }
+        else buildList<SearchLine> {
             var last: Char? = null
             shown.forEach { a ->
-                if (a.letter != last) { add(DrawerLine.Letter(a.letter)); last = a.letter }
-                add(DrawerLine.App(a))
+                if (a.letter != last) { add(SearchLine.Letter(a.letter)); last = a.letter }
+                add(SearchLine.App(a))
             }
         }
     }
     val letters = remember(shown) { shown.map { it.letter }.distinct() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    // You tapped the search bar to get here, so it is ready to type in.
+    LaunchedEffect(Unit) { focus.requestFocus() }
 
     fun jumpTo(letter: Char) {
-        val index = lines.indexOfFirst { it is DrawerLine.Letter && it.c == letter }
+        val index = lines.indexOfFirst { it is SearchLine.Letter && it.c == letter }
         if (index >= 0) scope.launch { listState.scrollToItem(index) }
     }
 
-    // Swiping down closes the list, when it's at the top or the swipe starts above the list.
-    // It watches the touch without taking it, so scrolling the list works as before.
-    val density = LocalDensity.current
-    val swipeDownPx = with(density) { 90.dp.toPx() }
-    val stripPx = with(density) { 30.dp.toPx() }
-    var listTop by remember { mutableFloatStateOf(0f) }
+    val stripPx = with(LocalDensity.current) { 30.dp.toPx() }
 
     Box(
         Modifier
             .fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-            .pointerInput(onClose) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val onStrip = down.position.x > size.width - stripPx
-                    val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-                    val above = down.position.y < listTop
-                    if (onStrip || !(atTop || above)) return@awaitEachGesture
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial)
-                            .changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        val dy = change.position.y - down.position.y
-                        val dx = change.position.x - down.position.x
-                        if (dy < -viewConfiguration.touchSlop) break
-                        if (dy > swipeDownPx && dy > 2 * abs(dx)) {
-                            onClose()
-                            break
-                        }
-                    }
-                }
+            .swipeDownToClose(onClose) { start, width ->
+                // Not on the letters, and only with the list at its top.
+                start.x < width - stripPx &&
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
             }
     ) {
-        if (backdrop) OrbBackground()
-        Column(
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxSize().systemBarsPadding().padding(start = 22.dp, top = 16.dp),
-        ) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(start = 22.dp, top = 16.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    items(lines.size, key = { lines[it].key }) { i ->
+                        when (val line = lines[i]) {
+                            is SearchLine.Letter -> Text(
+                                line.c.toString(),
+                                color = Dark.W40,
+                                fontFamily = Dark.Mono,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            is SearchLine.App -> SearchRow(
+                                app = line.app,
+                                actions = buildList {
+                                    val app = line.app
+                                    add(RowAction("Move to a section") { onAskMove(app) })
+                                    if (Shortcuts.isShortcut(app)) add(RowAction("Remove shortcut") {
+                                        Shortcuts.remove(context, app)
+                                        onFavoritesChange(favorites - app.key)
+                                        onAppsChanged()
+                                    })
+                                    if (Apps.canUninstall(context, app)) add(RowAction("Uninstall") { Apps.uninstall(context, app) })
+                                },
+                            )
+                        }
+                    }
+                    item { Box(Modifier.height(12.dp)) }
+                }
+                if (query.isBlank() && letters.size > 1) AlphabetStrip(letters = letters, onLetter = ::jumpTo)
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -147,47 +153,11 @@ fun AppDrawer(
                         cursorBrush = SolidColor(Color.White),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let { Apps.launch(context, it) } }),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
             }
-            if (seenBuild > 0) {
-                Text("Gibber Launcher build ${BuildConfig.VERSION_CODE}", color = Dark.W40, fontSize = 12.sp)
-            }
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { listTop = it.positionInRoot().y }
-            ) {
-                LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    items(lines.size, key = { lines[it].key }) { i ->
-                        when (val line = lines[i]) {
-                            is DrawerLine.Letter -> Text(
-                                line.c.toString(),
-                                color = Dark.W40,
-                                fontFamily = Dark.Mono,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            is DrawerLine.App -> DrawerRow(
-                                app = line.app,
-                                actions = buildList {
-                                    val app = line.app
-                                    add(RowAction("Move to a section") { onAskMove(app) })
-                                    if (Shortcuts.isShortcut(app)) add(RowAction("Remove shortcut") {
-                                        Shortcuts.remove(context, app)
-                                        onFavoritesChange(favorites - app.key)
-                                        onAppsChanged()
-                                    })
-                                    if (Apps.canUninstall(context, app)) add(RowAction("Uninstall") { Apps.uninstall(context, app) })
-                                },
-                            )
-                        }
-                    }
-                    item { Box(Modifier.height(28.dp)) }
-                }
-                if (query.isBlank() && letters.size > 1) AlphabetStrip(letters = letters, onLetter = ::jumpTo)
-            }
+            BuildLine(seenBuild)
         }
     }
 }
@@ -195,7 +165,7 @@ fun AppDrawer(
 /** One app in the list: its tile and its name. Tap opens it; hold opens its menu. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerRow(app: AppEntry, actions: List<RowAction>) {
+private fun SearchRow(app: AppEntry, actions: List<RowAction>) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {

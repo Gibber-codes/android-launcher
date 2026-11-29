@@ -139,7 +139,7 @@ fun SectionsArea(
     fun actionsFor(app: AppEntry): List<RowAction> = buildList {
         add(RowAction("Move to a section") { onAskMove(app) })
         add(RowAction("Merge with another app") { mergeFor = app })
-        add(RowAction("Remove from this card") { onRemove(app) })
+        add(RowAction("Remove from this section") { onRemove(app) })
         if (Apps.canUninstall(context, app)) add(RowAction("Uninstall") { Apps.uninstall(context, app) })
     }
 
@@ -182,7 +182,7 @@ fun SectionsArea(
                                                 RowAction("Rename group") { renaming = cell.group },
                                                 RowAction("Ungroup") { onGroupsChange(groups - cell.group) },
                                                 RowAction("Move to a section") { onAskMove(cell.apps.first()) },
-                                                RowAction("Remove from this card") { cell.apps.forEach(onRemove) },
+                                                RowAction("Remove from this section") { cell.apps.forEach(onRemove) },
                                             ),
                                         )
                                     }

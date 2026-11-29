@@ -1,0 +1,173 @@
+package codes.gibber.launcher
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+
+/**
+ * My apps, what swiping up from Home opens: every app not on Home, then Games with an Add game spot,
+ * and the search bar at the bottom, which opens Search. Swipe down or Back to close.
+ */
+@Composable
+fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: () -> Unit, onClose: () -> Unit) {
+    val scroll = rememberScrollState()
+    // Home's own section, the apps you removed, and the games (they have their own section) stay out.
+    val mine = remember(kit.cells) {
+        kit.cells.filterKeys { it != HOME_SECTION && it != Sections.HIDDEN }.values.flatten()
+            .filterNot { it is Cell.One && HubGames.isGame(it.app) }
+            .sortedBy { c -> (if (c is Cell.Many) c.group.name else (c as Cell.One).app.label).lowercase() }
+    }
+    val games = remember(kit.apps) { kit.apps.filter { HubGames.isMenu(it) }.sortedBy { it.label.lowercase() } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+            .swipeDownToClose(onClose) { _, _ -> scroll.value == 0 }
+    ) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 22.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(26.dp),
+                modifier = Modifier.weight(1f).verticalScroll(scroll).padding(top = 18.dp, bottom = 18.dp),
+            ) {
+                SectionsArea(
+                    sections = listOf(MY_APPS),
+                    cells = mapOf(MY_APPS to mine),
+                    groups = kit.groups,
+                    onGroupsChange = kit.onGroupsChange,
+                    moved = kit.moved,
+                    hubProjects = kit.hubProjects,
+                    onAskMove = kit.onAskMove,
+                    onRemove = kit.onRemove,
+                    lineIcons = emptySet(),
+                )
+                GamesSection(games, onAddGame)
+            }
+            SearchBarButton(onOpenSearch)
+            BuildLine(seenBuild)
+        }
+    }
+}
+
+/** Games: each of your games, tapped for its pop-up, then a spot for adding the next one. */
+@Composable
+private fun GamesSection(games: List<AppEntry>, onAddGame: () -> Unit) {
+    val cells: List<AppEntry?> = games + null
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Head("Games")
+        cells.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { app ->
+                    Box(Modifier.weight(1f)) {
+                        if (app == null) AddGameCell(onAddGame)
+                        // A game's tile opens its pop-up; holding it has nothing to offer yet.
+                        else AppCell(app, emptyList())
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddGameCell(onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).frost(), contentAlignment = Alignment.Center) {
+            Glyph(Glyphs.Plus, 22.dp, Dark.W62)
+        }
+        Text("Add game", color = Dark.W62, fontSize = 12.sp, style = Dark.UnderIcon, textAlign = TextAlign.Center)
+    }
+}
+
+/** The search bar at the bottom of My apps: tapping it opens Search. */
+@Composable
+private fun SearchBarButton(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().height(46.dp).frost().clickable(onClick = onClick).padding(horizontal = 14.dp),
+    ) {
+        Glyph(Glyphs.Search, 18.dp, Dark.W62)
+        Text("Search apps", color = Dark.W62, fontSize = 15.sp)
+    }
+}
+
+/** The launcher's build, under the search bar, once you've seen a build of your own. */
+@Composable
+fun BuildLine(seenBuild: Int) {
+    if (seenBuild > 0) {
+        Text(
+            "Gibber Launcher build ${BuildConfig.VERSION_CODE}",
+            color = Dark.W40,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+        )
+    } else {
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/**
+ * Swiping down closes a screen when its list is at the top (`allowed`, given where the touch began and
+ * the screen's width).
+ * It watches the touch without taking it, so scrolling works as before.
+ */
+@Composable
+fun Modifier.swipeDownToClose(onClose: () -> Unit, allowed: (start: Offset, width: Int) -> Boolean): Modifier {
+    val swipeDownPx = with(LocalDensity.current) { 90.dp.toPx() }
+    return pointerInput(onClose) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!allowed(down.position, size.width)) return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial)
+                    .changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val dy = change.position.y - down.position.y
+                val dx = change.position.x - down.position.x
+                if (dy < -viewConfiguration.touchSlop) break
+                if (dy > swipeDownPx && dy > 2 * abs(dx)) {
+                    onClose()
+                    break
+                }
+            }
+        }
+    }
+}
+
+/** Home's one section, which My apps leaves out. */
+const val HOME_SECTION = "Apps"
+private const val MY_APPS = "My apps"
