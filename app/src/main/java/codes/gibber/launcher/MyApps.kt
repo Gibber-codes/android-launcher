@@ -1,5 +1,8 @@
 package codes.gibber.launcher
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,10 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
@@ -38,8 +45,15 @@ import kotlin.math.abs
  * and the search bar at the bottom, which opens Search. Swipe down or Back to close.
  */
 @Composable
-fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: () -> Unit, onClose: () -> Unit) {
+fun MyApps(kit: PageKit, hubUrl: String, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: () -> Unit, onClose: () -> Unit) {
     val scroll = rememberScrollState()
+    // Asked of the hub each time My apps opens, and every half minute while it stays open.
+    val waiting by produceState<List<WaitingSession>?>(null, hubUrl) {
+        while (true) {
+            value = if (hubUrl.isBlank()) null else HubApi(hubUrl).waiting()
+            delay(30_000)
+        }
+    }
     // Home's own section, the apps you removed, the games (they have their own section) and Spotify
     // (it sits beside Home's music) stay out.
     val mine = remember(kit.cells) {
@@ -60,6 +74,7 @@ fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: ()
                 verticalArrangement = Arrangement.spacedBy(26.dp),
                 modifier = Modifier.weight(1f).verticalScroll(scroll).padding(top = 18.dp, bottom = 18.dp),
             ) {
+                WaitingOnYou(waiting, hubUrl.isNotBlank())
                 SectionsArea(
                     sections = listOf(MY_APPS),
                     cells = mapOf(MY_APPS to mine),
@@ -77,6 +92,58 @@ fun MyApps(kit: PageKit, seenBuild: Int, onOpenSearch: () -> Unit, onAddGame: ()
             BuildLine(seenBuild)
         }
     }
+}
+
+/**
+ * Waiting on you: the Claude Code sessions waiting for your answer, newest first, each with its project,
+ * how long it has waited and what it asks. A tap opens it in the Claude app. Nothing waiting, no section;
+ * your PC out of reach, a line saying so.
+ */
+@Composable
+private fun WaitingOnYou(sessions: List<WaitingSession>?, asked: Boolean) {
+    val context = LocalContext.current
+    if (sessions != null && sessions.isEmpty()) return
+    if (sessions == null && !asked) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Head("Waiting on you")
+        if (sessions == null) {
+            Text("Not read: your PC's hub can't be reached (is Tailscale on?)", color = Dark.W62, fontSize = 12.sp)
+            return@Column
+        }
+        sessions.forEach { s ->
+            StatusRow(
+                dot = if (s.kind == "question") Dark.Red else Dark.Blue,
+                title = s.title,
+                sub = listOf(s.project, agoOf(s.at), s.ask.ifBlank { if (s.kind == "question") "Asks you something" else "Ready for your look" })
+                    .filter { it.isNotBlank() }.joinToString(" · "),
+                action = null,
+                onClick = { openSession(context, s.link) },
+            )
+        }
+    }
+}
+
+/** How long ago, in the largest whole unit: "5 min", "3 h", "2 d". */
+private fun agoOf(at: Long): String {
+    val min = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
+    return when {
+        min < 1 -> "now"
+        min < 60 -> "$min min"
+        min < 60 * 24 -> "${min / 60} h"
+        else -> "${min / (60 * 24)} d"
+    }
+}
+
+/** Opens a waiting session at its link, else the Claude app, else Claude Duet. */
+private fun openSession(context: Context, link: String?) {
+    if (link != null) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: Exception) { /* nothing opens it: the app instead */ }
+    }
+    val app = context.packageManager.getLaunchIntentForPackage("com.anthropic.claude")
+    if (app != null) context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else ClaudeChat.open(context, "")
 }
 
 /** A cell without Spotify: gone if it was Spotify, a single app if a group is left with one. */
