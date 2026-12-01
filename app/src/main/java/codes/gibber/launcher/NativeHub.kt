@@ -57,7 +57,7 @@ private val Amber = Color(0xFFE8B04B)
 private val Red = Color(0xFFE06C6C)
 
 /** Games that are played on their side: the phone turns to landscape when one opens. */
-internal val SIDEWAYS = setOf("dead-tide")
+internal val SIDEWAYS = setOf("dead-tide", "drift-sim")
 
 /** What sits on top of the native hub: a game's page (with its workspace), or the full web hub. */
 private data class OpenPage(val url: String, val game: String?)
