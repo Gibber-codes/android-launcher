@@ -85,7 +85,12 @@ fun HomePage(kit: PageKit, prefs: Prefs, onOpenPlayer: () -> Unit, onHoldEmpty: 
             }
             .padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 10.dp),
     ) {
-        DateLine { TalkMic(prefs) }
+        DateLine {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TailscaleButton()
+                TalkMic(prefs)
+            }
+        }
         widgets()
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
