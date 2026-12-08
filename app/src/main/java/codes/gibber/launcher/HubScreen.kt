@@ -1,10 +1,13 @@
 package codes.gibber.launcher
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -13,6 +16,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +102,9 @@ fun normalizeHubUrl(raw: String): String {
     return if (t.startsWith("http://") || t.startsWith("https://")) t else "http://$t"
 }
 
+/** All a page is ever given: the microphone. */
+private val MIC = arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun HubWebView(url: String, proxyBase: String, isShown: Boolean, onGoHome: () -> Unit) {
@@ -104,6 +112,14 @@ fun HubWebView(url: String, proxyBase: String, isShown: Boolean, onGoHome: () ->
     var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember(url) { mutableIntStateOf(0) }
     var error by remember(url) { mutableStateOf<String?>(null) }
+
+    // A page asking for the microphone while Android hasn't given it to the launcher yet: Android asks
+    // once, and the page gets the answer.
+    var micAsked by remember { mutableStateOf<PermissionRequest?>(null) }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        micAsked?.let { if (allowed) it.grant(MIC) else it.deny() }
+        micAsked = null
+    }
 
     // Back steps back inside the hub first, then returns home.
     BackHandler(enabled = isShown) {
@@ -133,6 +149,25 @@ fun HubWebView(url: String, proxyBase: String, isShown: Boolean, onGoHome: () ->
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
                             progress = newProgress
+                        }
+
+                        // The microphone, and nothing else, for the https page this view was opened on
+                        // (a game's Voice): never a page it was led to, never the camera.
+                        override fun onPermissionRequest(request: PermissionRequest) {
+                            val mine = request.origin.scheme == "https" && request.origin.host == Uri.parse(url).host
+                            if (!mine || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) {
+                                request.deny()
+                            } else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                request.grant(MIC)
+                            } else {
+                                micAsked?.deny()
+                                micAsked = request
+                                askMic.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+
+                        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                            if (micAsked === request) micAsked = null
                         }
                     }
                     webViewClient = object : WebViewClient() {

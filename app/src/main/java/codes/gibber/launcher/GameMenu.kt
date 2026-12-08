@@ -224,8 +224,9 @@ fun GameMenu(
             FrostButton("Play", Modifier.fillMaxWidth(), hi = true, lead = Glyphs.Play, height = 42.dp) {
                 when {
                     live.isNotBlank() -> onPlay(GamePage(live, id))
-                    running && api != null && w != null ->
-                        onPlay(GamePage(api.pageOf(w, w.nav.firstOrNull { !it.name.contains("style", ignoreCase = true) }?.path ?: "/"), id))
+                    running && api != null && w != null -> scope.launch {
+                        onPlay(GamePage(api.devPageOf(w, w.nav.firstOrNull { !it.name.contains("style", ignoreCase = true) }?.path ?: "/"), id))
+                    }
                     else -> {
                         olderOpen = true
                         Toast.makeText(context, "Paste $name's live address under Older first.", Toast.LENGTH_LONG).show()
@@ -247,7 +248,10 @@ fun GameMenu(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (running && api != null && w != null) {
                     val first = w.nav.firstOrNull { !it.name.contains("style", ignoreCase = true) }
-                    FrostButton("Dev build", lead = Glyphs.Code) { onPlay(GamePage(api.pageOf(w, first?.path ?: "/"), id)) }
+                    // Over https when Tailscale serves it there, so the game can use the microphone.
+                    FrostButton("Dev build", lead = Glyphs.Code) {
+                        scope.launch { onPlay(GamePage(api.devPageOf(w, first?.path ?: "/"), id)) }
+                    }
                 }
                 FrostButton("Style", lead = Glyphs.Swatch) {
                     val style = w?.nav?.firstOrNull { it.name.contains("style", ignoreCase = true) }

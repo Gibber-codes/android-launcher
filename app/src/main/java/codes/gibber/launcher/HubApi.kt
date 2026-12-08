@@ -195,7 +195,57 @@ class HubApi(hubUrl: String) {
         } ?: "The hub said no (error ${a.code})."
     }
 
-    /** A workspace's page as the phone reaches it: the PC's address, its own port. */
-    fun pageOf(w: HubWorkspace, path: String = "/"): String =
-        "${Uri.parse(base).scheme}://${Uri.parse(base).host}:${w.port}${if (path.startsWith("/")) path else "/$path"}"
+    /**
+     * A workspace's page as the phone reaches it: the PC's address, its own port. A hub saved by its
+     * https address has its games over https too, each at its port plus 10000 (the hub's GWS-196).
+     */
+    fun pageOf(w: HubWorkspace, path: String = "/"): String {
+        val at = Uri.parse(base)
+        val port = if (at.scheme == "https") w.port + HTTPS_UP else w.port
+        return "${at.scheme}://${at.host}:$port${slashed(path)}"
+    }
+
+    /**
+     * The same page over https, where the PC's Tailscale serves it, or null when this hub has no https
+     * name the launcher knows. A phone gives the microphone only to an https page (a game's Voice).
+     */
+    fun securePageOf(w: HubWorkspace, path: String = "/"): String? {
+        val at = Uri.parse(base)
+        return when {
+            at.scheme == "https" -> pageOf(w, path)
+            at.host == HOME_ADDRESS -> "https://$HOME_NAME:${w.port + HTTPS_UP}${slashed(path)}"
+            else -> null
+        }
+    }
+
+    /**
+     * A game's dev build: its https page when that answers, so it can use the microphone, else its
+     * plain page, since Tailscale serves over https only the ports it was told to.
+     */
+    suspend fun devPageOf(w: HubWorkspace, path: String = "/"): String {
+        val secure = securePageOf(w, path) ?: return pageOf(w, path)
+        return if (answers(secure)) secure else pageOf(w, path)
+    }
+
+    private fun slashed(path: String) = if (path.startsWith("/")) path else "/$path"
+
+    private suspend fun answers(url: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 2_500
+            conn.readTimeout = 2_500
+            conn.requestMethod = "HEAD"
+            try { conn.responseCode in 200..399 } finally { conn.disconnect() }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private companion object {
+        /** The PC on Tailscale: its address, and the name its https pages are served by. */
+        const val HOME_ADDRESS = "100.112.100.42"
+        const val HOME_NAME = "gabesgalleria.tail391988.ts.net"
+        /** Tailscale serves a port over https at that port plus this. */
+        const val HTTPS_UP = 10000
+    }
 }
