@@ -22,3 +22,27 @@ jobs:
             fi
           done
           exit $missing
+
+  # Every Gradle module's tests run in a build, and a module People uses rebuilds People when it
+  # changes (GWS-216: build-phone.yml watched only phone/**, so a change to the shared :updates
+  # would have reached the launcher and not People).
+  modules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Each module is tested, and watched by the builds that use it
+        run: |
+          bad=0
+          for m in $(grep -oE '":[a-z]+"' settings.gradle.kts | tr -d '":'); do
+            if [ -d "$m/src/test" ] && ! grep -q ":$m:testReleaseUnitTest" .github/workflows/*.yml; then
+              echo "::error::No workflow runs :$m's tests"; bad=1
+            fi
+            if [ -d "$m/src/test" ] && [ ! -f "$(find "$m/src/test" -name TestFilesTest.kt | head -1)" ]; then
+              echo "::error:::$m has tests but no TestFilesTest"; bad=1
+            fi
+            if [ "$m" != app ] && [ "$m" != phone ] && grep -q "project(\":$m\")" phone/build.gradle.kts \
+              && ! grep -q "\"$m/\*\*\"" .github/workflows/build-phone.yml; then
+              echo "::error::People uses :$m, but build-phone.yml doesn't run when $m/ changes"; bad=1
+            fi
+          done
+          exit $bad
