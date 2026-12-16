@@ -201,7 +201,7 @@ class HubApi(hubUrl: String) {
      */
     fun pageOf(w: HubWorkspace, path: String = "/"): String {
         val at = Uri.parse(base)
-        val port = if (at.scheme == "https") w.port + HTTPS_UP else w.port
+        val port = if (at.scheme == "https") w.port + HomePc.HTTPS_UP else w.port
         return "${at.scheme}://${at.host}:$port${slashed(path)}"
     }
 
@@ -213,7 +213,7 @@ class HubApi(hubUrl: String) {
         val at = Uri.parse(base)
         return when {
             at.scheme == "https" -> pageOf(w, path)
-            at.host == HOME_ADDRESS -> "https://$HOME_NAME:${w.port + HTTPS_UP}${slashed(path)}"
+            at.host == HomePc.ADDRESS -> HomePc.securePage(w.port, slashed(path))
             else -> null
         }
     }
@@ -239,13 +239,5 @@ class HubApi(hubUrl: String) {
         } catch (e: Exception) {
             false
         }
-    }
-
-    private companion object {
-        /** The PC on Tailscale: its address, and the name its https pages are served by. */
-        const val HOME_ADDRESS = "100.112.100.42"
-        const val HOME_NAME = "gabesgalleria.tail391988.ts.net"
-        /** Tailscale serves a port over https at that port plus this. */
-        const val HTTPS_UP = 10000
     }
 }

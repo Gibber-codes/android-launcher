@@ -100,7 +100,7 @@ fun SettingsScreen(
                             Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    Text("Your PC on Tailscale is 100.112.100.42:5175. Turn Tailscale on on this phone to reach it.", color = Dark.W40, fontSize = 11.sp)
+                    Text("Your PC on Tailscale is ${HomePc.SHOWN}. Turn Tailscale on on this phone to reach it.", color = Dark.W40, fontSize = 11.sp)
                 }
             }
 
