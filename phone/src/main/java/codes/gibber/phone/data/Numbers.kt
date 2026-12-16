@@ -16,6 +16,10 @@ object Numbers {
     }
 
     /** Drops what picture messages add to an address, like "/TYPE=PLMN". */
+    /** How a group is known: its people's numbers, each as [key], in order. The same people give the same key. */
+    fun groupKey(addresses: Collection<String>): String =
+        addresses.map { key(it) }.filter { it.isNotEmpty() }.sorted().joinToString(",")
+
     fun clean(raw: String): String {
         var s = raw.trim()
         val slash = s.indexOf("/TYPE=", ignoreCase = true)

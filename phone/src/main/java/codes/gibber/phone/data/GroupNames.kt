@@ -9,8 +9,7 @@ import android.content.Context
 object GroupNames {
     private const val FILE = "group_names"
 
-    private fun keyOf(addresses: Collection<String>): String =
-        addresses.map { Numbers.key(it) }.filter { it.isNotEmpty() }.sorted().joinToString(",")
+    private fun keyOf(addresses: Collection<String>): String = Numbers.groupKey(addresses)
 
     fun get(context: Context, addresses: Collection<String>): String? {
         if (addresses.size < 2) return null
@@ -30,10 +29,4 @@ object GroupNames {
 
     fun skip(context: Context, addresses: Collection<String>) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean("skip:" + keyOf(addresses), true).apply()
-
-    /** The group's name (yours first, then the phone's own, then Claude's), or its people's first names. */
-    fun title(context: Context, addresses: List<String>, phoneName: String? = null, threadId: Long? = null): String =
-        get(context, addresses) ?: phoneName ?: Sorting.threadName(context, threadId) ?: Sorting.groupName(context, addresses) ?: addresses.joinToString(", ") { a ->
-            Contacts.lookup(context, a)?.name?.substringBefore(' ') ?: Numbers.pretty(a)
-        }
 }

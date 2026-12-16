@@ -17,6 +17,7 @@ import codes.gibber.phone.MainActivity
 import codes.gibber.phone.PhoneApp
 import codes.gibber.phone.R
 import codes.gibber.phone.data.Contacts
+import codes.gibber.phone.data.ConversationNames
 import codes.gibber.phone.data.Numbers
 import codes.gibber.phone.data.Texts
 
@@ -43,7 +44,7 @@ object Notifier {
 
     private fun personFor(context: Context, address: String): Person {
         val match = Contacts.lookup(context, address)
-        val b = Person.Builder().setName(match?.name ?: Numbers.pretty(address)).setKey(Numbers.key(address))
+        val b = Person.Builder().setName(ConversationNames.shown(match?.name, address)).setKey(Numbers.key(address))
         match?.photo?.let { photo ->
             loadBitmap(context, Uri.parse(photo), 192)?.let { b.setIcon(IconCompat.createWithBitmap(it)) }
         }
@@ -60,9 +61,10 @@ object Notifier {
         val addresses = conversation?.addresses ?: messages.mapNotNull { it.from }.distinct()
         val me = Person.Builder().setName("You").build()
         val style = NotificationCompat.MessagingStyle(me)
-        if (addresses.size > 1 || codes.gibber.phone.data.Sorting.threadName(context, threadId) != null) {
+        val names = ConversationNames.of(context)
+        if (names.isGroup(addresses, threadId)) {
             style.isGroupConversation = true
-            style.conversationTitle = codes.gibber.phone.data.GroupNames.title(context, addresses, conversation?.title, threadId)
+            style.conversationTitle = names.title(addresses, conversation?.title, threadId)
         }
         val people = HashMap<String, Person>()
         var picture: Bitmap? = null
@@ -124,7 +126,7 @@ object Notifier {
     @SuppressLint("MissingPermission")
     fun sendFailed(context: Context, threadId: Long, address: String?) {
         PhoneApp.instance.bump()
-        val who = address?.let { Contacts.lookup(context, it)?.name ?: Numbers.pretty(it) }
+        val who = address?.let { ConversationNames.of(context).sender(it) }
         val n = NotificationCompat.Builder(context, PhoneApp.CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notify_text)
             .setContentTitle(if (who != null) "Your text to $who didn't send" else "A text didn't send")
@@ -140,7 +142,7 @@ object Notifier {
 
     @SuppressLint("MissingPermission")
     fun downloadFailed(context: Context, from: String?) {
-        val who = from?.let { Numbers.clean(it) }?.let { Contacts.lookup(context, it)?.name ?: Numbers.pretty(it) }
+        val who = from?.let { Numbers.clean(it) }?.let { ConversationNames.of(context).sender(it) }
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val n = NotificationCompat.Builder(context, PhoneApp.CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_notify_text)
