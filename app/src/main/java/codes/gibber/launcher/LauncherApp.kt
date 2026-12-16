@@ -88,7 +88,9 @@ fun LauncherApp(
         var ideasOpen by remember { mutableStateOf(false) }
         var playerOpen by remember { mutableStateOf(false) }
         var moved by remember { mutableStateOf(prefs.sections) }
-        var hubProjects by remember { mutableStateOf(prefs.hubProjects) }
+        val catalogue = remember { GameCatalogue.of(context) }
+        fun projectsOf() = catalogue.games().filter { it.isProject }.map { it.id }.toSet()
+        var hubProjects by remember { mutableStateOf(projectsOf()) }
         var gameMenu by remember { mutableStateOf<String?>(null) }
         var gamePage by remember { mutableStateOf<GamePage?>(null) }
         var moving by remember { mutableStateOf<AppEntry?>(null) }
@@ -110,7 +112,7 @@ fun LauncherApp(
             HubLink.openIdeas = { closeApps(); ideasOpen = true }
             HubGames.open = { id -> closeApps(); gameMenu = id }
             HubGames.play = { id ->
-                val live = prefs.liveUrl(id)
+                val live = catalogue.game(id)?.live.orEmpty()
                 if (live.isNotBlank()) {
                     closeApps()
                     gamePage = GamePage(live, id)
@@ -124,58 +126,29 @@ fun LauncherApp(
 
         // A game you installed from Chrome (same name as the game) lends it its picture and address.
         LaunchedEffect(apps) {
-            var newLive = false
-            prefs.hubGames.forEach { (id, name) ->
-                val copy = apps.firstOrNull {
-                    !HubGames.isGame(it) && !HubLink.isOwn(it) && it.label.trim().equals(name.trim(), ignoreCase = true)
-                } ?: return@forEach
+            val found = catalogue.fromInstalled(apps) { Apps.webAppAddress(context, it) }
+            if (found.changed) onAppsChanged()
+            found.copies.forEach { (id, copy) ->
                 Apps.iconDrawable(context, copy)?.let { GameIcons.fromInstalled(context, id, it) }
-                val address = Apps.webAppAddress(context, copy)
-                if (address != null && prefs.liveUrl(id).isBlank()) {
-                    prefs.setLiveUrl(id, address)
-                    newLive = true
-                }
             }
-            if (newLive) onAppsChanged()
         }
 
         // Keep the hub's games up to date, whenever you come back to the launcher.
         LaunchedEffect(resumes, hubUrl) {
-            val found = if (hubUrl.isBlank()) null else HubApi(hubUrl).workspaces()
-            // Fetch each game's own picture: from its live site, else from its dev server on the PC.
-            val pc = android.net.Uri.parse(hubUrl).host
-            val ports = found.orEmpty().associate { it.id to it.port }
-            // When the hub knows a game's live site, use it, unless you set one yourself.
-            var newLive = false
-            found.orEmpty().forEach { w ->
-                if (w.live != null && prefs.liveUrl(w.id).isBlank()) {
-                    prefs.setLiveUrl(w.id, w.live)
-                    newLive = true
-                }
-            }
-            // A newly known live site makes the game's own app show in the app list.
-            if (newLive) onAppsChanged()
-            GameIcons.refresh(
-                context,
-                (prefs.hubGames.map { it.first } + ports.keys).distinct().associateWith { id ->
-                    listOfNotNull(
-                        prefs.liveUrl(id).ifBlank { null },
-                        if (pc != null && ports[id] != null) "http://$pc:${ports[id]}/" else null,
-                    )
-                },
-                // The hub reads each game's icon from its folder on the PC, running or not.
-                fromHub = if (found == null) emptyMap() else HubApi(hubUrl).let { hub -> ports.keys.associateWith { hub.iconUrl(it) } },
-            )
-            if (found == null) return@LaunchedEffect
-            val games = found.map { it.id to it.name }
-            val projects = found.filter { it.group.isNotBlank() && !it.group.contains("game", ignoreCase = true) }
-                .map { it.id }.toSet()
-            if (games != prefs.hubGames || projects != prefs.hubProjects) {
-                prefs.hubGames = games
-                prefs.hubProjects = projects
-                hubProjects = projects
+            val hub = if (hubUrl.isBlank()) null else HubApi(hubUrl)
+            val found = hub?.workspaces()
+            if (catalogue.fromHub(found)) {
+                hubProjects = projectsOf()
+                // A new Game, or a newly known Live site, shows in the app list.
                 onAppsChanged()
             }
+            // Fetch each game's own picture: from its live site, else from its dev server on the PC.
+            GameIcons.refresh(
+                context,
+                catalogue.iconPlaces(hubUrl, found),
+                // The hub reads each game's icon from its folder on the PC, running or not.
+                fromHub = if (hub == null || found == null) emptyMap() else found.associate { it.id to hub.iconUrl(it.id) },
+            )
         }
 
         // Pressing Home on the launcher brings you to Home, with nothing open over it. From
@@ -306,7 +279,7 @@ fun LauncherApp(
             if (menuFor != null) {
                 GameMenu(
                     id = menuFor,
-                    name = prefs.hubGames.firstOrNull { it.first == menuFor }?.second ?: menuFor,
+                    name = catalogue.game(menuFor)?.name ?: menuFor,
                     prefs = prefs,
                     hubUrl = hubUrl,
                     // Your games live on the Dev page, so their menus always offer the dev server.

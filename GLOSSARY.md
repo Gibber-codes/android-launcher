@@ -37,5 +37,21 @@ The Claude Duet **Channel** that holds the context of every other **Channel**; w
 _Avoid_: main chat, general
 
 **Game**:
-A game project on the hub, played on the phone from its dev server or its live site.
+A game on the hub, played on the phone from its dev server or its **Live site**.
 _Avoid_: workspace (on the phone), app
+
+**Project**:
+Something on the hub that isn't a **Game**; it still shows with the **Games**, under Dev tools.
+_Avoid_: workspace (on the phone), tool
+
+**Live site**:
+A **Game**'s published address, such as its Netlify site.
+_Avoid_: live URL, Netlify link
+
+**Chrome copy**:
+A **Game** installed on the phone from Chrome under the same name, which lends it its picture and **Live site**.
+_Avoid_: web app, shortcut
+
+**Game catalogue**:
+The launcher's own record of the **Games** and **Projects**, kept in step with the hub and the phone.
+_Avoid_: hub games, games list

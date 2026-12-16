@@ -103,11 +103,13 @@ fun GameMenu(
     BackHandler(enabled = true) { onClose() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val catalogue = remember { GameCatalogue.of(context) }
+    val game = remember(id) { catalogue.game(id) }
 
-    var live by remember(id) { mutableStateOf(prefs.liveUrl(id)) }
+    var live by remember(id) { mutableStateOf(game?.live.orEmpty()) }
     var editingLive by remember(id) { mutableStateOf(false) }
-    var liveDraft by remember(id) { mutableStateOf(prefs.liveUrl(id)) }
-    var versions by remember(id) { mutableStateOf(prefs.versions(id)) }
+    var liveDraft by remember(id) { mutableStateOf(game?.live.orEmpty()) }
+    var versions by remember(id) { mutableStateOf(game?.versions.orEmpty()) }
     var olderOpen by remember(id) { mutableStateOf(false) }
     var adding by remember(id) { mutableStateOf(false) }
     var versionName by remember(id) { mutableStateOf("") }
@@ -183,7 +185,7 @@ fun GameMenu(
     val artPx = with(LocalDensity.current) { 44.dp.roundToPx() }
     val art = remember(id, GameIcons.version) {
         GameIcons.cached(context, id, artPx)
-            ?: HubGames.tile(AppEntry(label = name, packageName = context.packageName, activityName = "hub-game:$id"), artPx)
+            ?: HubGames.tile(name, artPx)
     }
 
     // The dimmed page behind; tapping it closes the pop-up.
@@ -282,7 +284,7 @@ fun GameMenu(
                         onOpen = { onPlay(GamePage(vUrl, id)) },
                         onAction = {
                             versions = versions.filterIndexed { j, _ -> j != i }
-                            prefs.setVersions(id, versions)
+                            catalogue.setVersions(id, versions)
                         },
                     )
                 }
@@ -301,7 +303,7 @@ fun GameMenu(
                             val url = webAddress(versionUrl)
                             if (url.isNotBlank()) {
                                 versions = versions + ((versionName.trim().ifBlank { hostOf(url) }) to url)
-                                prefs.setVersions(id, versions)
+                                catalogue.setVersions(id, versions)
                             }
                             versionName = ""
                             versionUrl = ""
@@ -328,7 +330,7 @@ fun GameMenu(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("Save", Modifier.weight(1f), strong = true) {
                             val url = webAddress(liveDraft)
-                            prefs.setLiveUrl(id, url)
+                            catalogue.setLive(id, url)
                             live = url
                             editingLive = false
                             onLiveChanged()

@@ -108,7 +108,7 @@ fun SettingsScreen(
                 Head("Channels Talk to Claude opens")
                 key(chats) { TalkToClaude(prefs, LAUNCHER_CHANNEL, "app-launcher") }
                 val projects = listOf(EVERYTHING_CHANNEL to "Everything (Home's mic)", LAUNCHER_CHANNEL to "app-launcher") +
-                    prefs.hubGames
+                    GameCatalogue.of(context).games().map { it.id to it.name }
                 projects.forEach { (id, name) ->
                     Column(
                         verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -52,14 +52,14 @@ object Apps {
             .distinctBy { it.key }
             .toList()
             .plus(Shortcuts.load(context))
-            .plus(HubGames.entries(context))
+            .plus(GameCatalogue.of(context).entries(context.packageName))
             .plus(HubLink.entries(context))
             .sortedBy { it.label.lowercase() }
     }
 
     fun loadIcon(context: Context, app: AppEntry, sizePx: Int): Bitmap? =
         when {
-            HubGames.isGame(app) -> GameIcons.cached(context, HubGames.idOf(app), sizePx) ?: HubGames.tile(app, sizePx)
+            HubGames.isGame(app) -> GameIcons.cached(context, HubGames.idOf(app), sizePx) ?: HubGames.tile(app.label, sizePx)
             HubLink.isOwn(app) -> try {
                 context.packageManager.getApplicationIcon(context.packageName).toBitmap(sizePx)
             } catch (e: Exception) {
