@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
             prefs.askedNotifications = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        if (intent?.action == UpdateNotice.ACTION) startUpdate()
+        if (intent?.action == UpdateNotice.action) startUpdate()
         // The first start after an automatic update says so.
         if (prefs.seenBuild in 1 until BuildConfig.VERSION_CODE) {
             Toast.makeText(this, "Gibber Launcher updated to build ${BuildConfig.VERSION_CODE}", Toast.LENGTH_LONG).show()
@@ -145,6 +145,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // From another app, Home returns to the launcher page you left; on the launcher, it goes Home.
         if (intent.hasCategory(Intent.CATEGORY_HOME) && !away) homePresses.intValue++
-        if (intent.action == UpdateNotice.ACTION) startUpdate()
+        if (intent.action == UpdateNotice.action) startUpdate()
     }
 }

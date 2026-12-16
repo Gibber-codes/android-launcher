@@ -37,6 +37,8 @@ it's merged into `main`. A commit on `main` whose message holds `[no release]` b
 
 **Updates after that:** a new build posts a "Gibber Launcher update ready" notification (tap it to install), downloads by itself and tries to install when you leave the launcher; or open Gibber Settings and tap **Check** on the Launcher row. The launcher looks at most every half hour, when you return to Home. If GitHub's hourly limit for the API is used up, it reads the latest release's web page instead. The first time, Android asks you to let Gibber Launcher install apps; turn that on, come back and tap Check again.
 
+The launcher and People update through one shared updater, the `:updates` module (`Updates.kt`, `Releases.kt`, `GitHub.kt`): each app says which tag and APK are its own, and keeps its own timing and words. A change there rebuilds both apps, and a push of it to `main` posts a new build of each.
+
 Every build is signed with the same key (`signing/launcher.p12`, locked with the repo secret `LAUNCHER_KEY_PASSWORD`), so a new version installs right over the old one and keeps your favorites. Without that secret the build still runs but isn't posted as a release.
 
 To go back to Samsung's home screen at any time, pick One UI Home in that same setting.
