@@ -1,7 +1,7 @@
 package codes.gibber.launcher
 
 /**
- * What an entry in the app list is. It is read from the entry's activity name alone, which is also
+ * What an app on the launcher is: on Home, in My apps or in Search. It is read from the entry's activity name alone, which is also
  * half of its saved key (`packageName/activityName`), so favourites, sections, groups and launch
  * counts saved by key keep working.
  */
@@ -30,24 +30,28 @@ sealed interface AppKind {
     /** One of the launcher's own entries, which have no Android app info page. */
     val isOwn: Boolean get() = this != Android && this != Shortcut
 
+    /** A Game's pop-up icon or Live app (not an app in Android's game category: see [AppEntry.isGame]). */
+    val isHubGame: Boolean get() = gameId != null
+
     /** The game's id, for a Game's pop-up or Live app. */
     val gameId: String? get() = (this as? GameMenu)?.id ?: (this as? GameLive)?.id
 
     companion object {
-        const val HUB = "gibber-hub"
-        const val SETTINGS = "gibber-settings"
-        const val IDEAS = "gibber-ideas"
-        const val GAME = "hub-game:"
-        const val LIVE = "hub-live:"
-        const val SHORTCUT = "shortcut:"
+        // The activity names each kind is saved under. Never change them: saved keys hold them.
+        const val HUB_ACTIVITY = "gibber-hub"
+        const val SETTINGS_ACTIVITY = "gibber-settings"
+        const val IDEAS_ACTIVITY = "gibber-ideas"
+        const val MENU_PREFIX = "hub-game:"
+        const val LIVE_PREFIX = "hub-live:"
+        const val SHORTCUT_PREFIX = "shortcut:"
 
         fun of(activityName: String): AppKind = when {
-            activityName == HUB -> Hub
-            activityName == SETTINGS -> Settings
-            activityName == IDEAS -> Ideas
-            activityName.startsWith(GAME) -> GameMenu(activityName.removePrefix(GAME))
-            activityName.startsWith(LIVE) -> GameLive(activityName.removePrefix(LIVE))
-            activityName.startsWith(SHORTCUT) -> Shortcut
+            activityName == HUB_ACTIVITY -> Hub
+            activityName == SETTINGS_ACTIVITY -> Settings
+            activityName == IDEAS_ACTIVITY -> Ideas
+            activityName.startsWith(MENU_PREFIX) -> GameMenu(activityName.removePrefix(MENU_PREFIX))
+            activityName.startsWith(LIVE_PREFIX) -> GameLive(activityName.removePrefix(LIVE_PREFIX))
+            activityName.startsWith(SHORTCUT_PREFIX) -> Shortcut
             else -> Android
         }
     }

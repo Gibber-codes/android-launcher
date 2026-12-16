@@ -106,6 +106,7 @@ object Sections {
         // Claude Duet and other Claude apps, by name, since their package names vary.
         if (app.label.contains("Claude", ignoreCase = true) || app.label.contains("Gemini", ignoreCase = true)) return "Dev tools"
         if (app.label.contains("JBL", ignoreCase = true)) return "Media"
+        // After the guesses by name, so a shortcut called Claude still goes to Dev tools.
         if (app.kind == AppKind.Shortcut) return "Other"
         KNOWN[app.packageName]?.let { return it }
         if (app.isGame) return "Play"

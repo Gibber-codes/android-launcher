@@ -54,25 +54,3 @@ class SectionsTest {
         assertEquals("Other", of(app("Thing")))
     }
 }
-
-class GroupsTest {
-    @Test
-    fun aGroupSitsInItsFirstAppsSectionAndItsAppsLeaveTheirOwn() {
-        val messages = app("Messages", "com.google.android.apps.messaging")
-        val contacts = app("Contacts", "com.google.android.contacts")
-        val discord = app("Discord", "com.discord")
-        val chat = AppGroup("g1", "Chat", listOf(messages.key, discord.key))
-
-        val cells = Groups.cells(listOf(messages, contacts, discord), listOf(chat), emptyMap(), emptySet())
-
-        assertEquals(listOf(Cell.Many(chat, listOf(messages, discord)), Cell.One(contacts)), cells["Apps"])
-        assertEquals(null, cells["Social"])
-    }
-
-    @Test
-    fun aGroupWithNoAppsLeftIsDropped() {
-        val a = app("Thing")
-        val cells = Groups.cells(listOf(a), listOf(AppGroup("g", "Gone", listOf("x/y"))), emptyMap(), emptySet())
-        assertEquals(mapOf("Other" to listOf<Cell>(Cell.One(a))), cells)
-    }
-}

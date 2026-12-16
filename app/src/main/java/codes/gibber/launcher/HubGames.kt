@@ -9,11 +9,11 @@ import android.graphics.Typeface
 object HubGames {
     /** A Game's icon that opens its pop-up. The Game catalogue lists these. */
     fun menuEntry(packageName: String, id: String, name: String) =
-        AppEntry(label = name, packageName = packageName, activityName = AppKind.GAME + id, isGame = true)
+        AppEntry(label = name, packageName = packageName, activityName = AppKind.MENU_PREFIX + id, isGame = true)
 
     /** A Game's app that plays its Live site. */
     fun liveEntry(packageName: String, id: String, name: String) =
-        AppEntry(label = name, packageName = packageName, activityName = AppKind.LIVE + id, isGame = true)
+        AppEntry(label = name, packageName = packageName, activityName = AppKind.LIVE_PREFIX + id, isGame = true)
 
     /** A plain icon: the game's first letter in white on a dark tile with a white line round it. */
     fun tile(name: String, size: Int): Bitmap {

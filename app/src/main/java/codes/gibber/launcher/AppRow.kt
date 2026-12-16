@@ -47,9 +47,9 @@ fun AppIcon(app: AppEntry, size: Dp, mono: Boolean = false) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     // A game's picture can arrive later, so its version is part of the key.
-    val isGame = app.kind.gameId != null
-    val useMono = mono && !isGame
-    val cacheKey = if (isGame) "${app.key}@$px#${GameIcons.version}" else "${app.key}@$px${if (useMono) "~mono" else ""}"
+    val hubGame = app.kind.isHubGame
+    val useMono = mono && !hubGame
+    val cacheKey = if (hubGame) "${app.key}@$px#${GameIcons.version}" else "${app.key}@$px${if (useMono) "~mono" else ""}"
     // Keyed on the app: when a spot is reused for another app (after one is removed),
     // it must show that app's icon, never the old one's.
     val bitmap by produceState<Bitmap?>(initialValue = iconCache.get(cacheKey), cacheKey) {
@@ -74,7 +74,7 @@ fun AppIcon(app: AppEntry, size: Dp, mono: Boolean = false) {
 fun AppTile(app: AppEntry, size: Dp, corner: Dp = 14.dp, badge: Int = 0) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
-    val cacheKey = "${app.key}@$px~tile#${if (app.kind.gameId != null) GameIcons.version else 0}"
+    val cacheKey = "${app.key}@$px~tile#${if (app.kind.isHubGame) GameIcons.version else 0}"
     val bitmap by produceState<Bitmap?>(initialValue = iconCache.get(cacheKey), cacheKey) {
         value = iconCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
             tileBitmap(context, app, px)?.also { iconCache.put(cacheKey, it) }

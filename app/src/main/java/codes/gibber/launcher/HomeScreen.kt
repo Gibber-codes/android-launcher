@@ -265,7 +265,7 @@ fun AppCell(app: AppEntry, actions: List<RowAction>, line: Boolean = false, onHo
                     onLongClick = { onHold(); menuOpen = true },
                 ),
         ) {
-            if (line && app.kind.gameId == null) {
+            if (line && !app.kind.isHubGame) {
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { AppIcon(app, 30.dp, mono = true) }
             } else {
                 AppTile(app, 52.dp, badge = Badges.counts[app.packageName] ?: 0)

@@ -36,7 +36,7 @@ object Shortcuts {
                 val entry = AppEntry(
                     label = (info.shortLabel ?: info.longLabel ?: info.`package`).toString(),
                     packageName = info.`package`,
-                    activityName = AppKind.SHORTCUT + info.id,
+                    activityName = AppKind.SHORTCUT_PREFIX + info.id,
                 )
                 byKey[entry.key] = info
                 entry

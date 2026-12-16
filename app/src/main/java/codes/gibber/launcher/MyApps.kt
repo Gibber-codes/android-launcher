@@ -59,7 +59,7 @@ fun MyApps(kit: PageKit, hubUrl: String, seenBuild: Int, onOpenSearch: () -> Uni
     val mine = remember(kit.cells) {
         kit.cells.filterKeys { it != HOME_SECTION && it != Sections.HIDDEN }.values.flatten()
             .mapNotNull { c -> withoutSpotify(c) }
-            .filterNot { it is Cell.One && it.app.kind.gameId != null }
+            .filterNot { it is Cell.One && it.app.kind.isHubGame }
             .sortedBy { c -> (if (c is Cell.Many) c.group.name else (c as Cell.One).app.label).lowercase() }
     }
     val games = remember(kit.apps) { kit.apps.filter { it.kind is AppKind.GameMenu }.sortedBy { it.label.lowercase() } }
