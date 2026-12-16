@@ -2,7 +2,7 @@ package codes.gibber.launcher
 
 import android.content.Context
 
-/** Saved settings: the favorites in order, Gibber Hub's address, the Games list and the Dev site. */
+/** Saved settings: the favorites in order, Gibber Hub's address and the Dev site. The Games are the Game catalogue's. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
@@ -52,16 +52,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DEV_MODE, false)
         set(value) = sp.edit().putBoolean(KEY_DEV_MODE, value).apply()
 
-    /** The hub's games, kept so they stay on the home screen when the PC is off: id to name. */
-    var hubGames: List<Pair<String, String>>
-        get() = lines(KEY_HUB_GAMES).mapNotNull { l -> l.split('\t').takeIf { it.size >= 2 }?.let { it[0] to it[1] } }
-        set(value) = putLines(KEY_HUB_GAMES, value.map { "${it.first}\t${it.second}" })
-
-    /** Hub games the hub calls something other than a game, like a project. */
-    var hubProjects: Set<String>
-        get() = sp.getStringSet(KEY_HUB_PROJECTS, emptySet())!!.toSet()
-        set(value) = sp.edit().putStringSet(KEY_HUB_PROJECTS, value).apply()
-
     /** Sections you moved apps into: app key to section name. */
     var sections: Map<String, String>
         get() = lines(KEY_SECTIONS).mapNotNull { l -> l.split('\t').takeIf { it.size >= 2 }?.let { it[0] to it[1] } }.toMap()
@@ -80,10 +70,6 @@ class Prefs(context: Context) {
         get() = lines("widgets").mapNotNull { it.toIntOrNull() }
         set(value) = putLines("widgets", value.map { it.toString() })
 
-    /** A game's live address, like its Netlify site. */
-    fun liveUrl(game: String): String = sp.getString("game_live_$game", "")!!
-    fun setLiveUrl(game: String, url: String) = sp.edit().putString("game_live_$game", url.trim()).apply()
-
     /**
      * The Claude Duet channel link you pasted for a project, or "". The app-launcher channel keeps
      * the link the old Dev page's Talk button had.
@@ -93,12 +79,6 @@ class Prefs(context: Context) {
             ?: (if (project == LAUNCHER_CHANNEL) sp.getString("chat_link_dev", null) else null)
             ?: STARTING_CHATS[project].orEmpty()
     fun setChatLink(project: String, url: String) = sp.edit().putString("chat_link_$project", url.trim()).apply()
-
-    /** Older versions you saved for a game: name to address. */
-    fun versions(game: String): List<Pair<String, String>> =
-        lines("game_versions_$game").mapNotNull { l -> l.split('\t').takeIf { it.size >= 2 }?.let { it[0] to it[1] } }
-    fun setVersions(game: String, list: List<Pair<String, String>>) =
-        putLines("game_versions_$game", list.map { "${it.first}\t${it.second}" })
 
     /** The build the update notification was last posted for, so each build is announced once. */
     var notifiedBuild: Int
@@ -124,8 +104,6 @@ class Prefs(context: Context) {
 
     private companion object {
         const val KEY_DEV_MODE = "dev_mode"
-        const val KEY_HUB_GAMES = "hub_games"
-        const val KEY_HUB_PROJECTS = "hub_projects"
         const val KEY_SECTIONS = "sections"
         const val KEY_HUB_PLACED = "hub_placed"
         const val KEY_FAVORITES = "favorites"

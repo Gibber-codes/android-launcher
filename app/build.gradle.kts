@@ -49,6 +49,9 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -62,4 +65,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     // Draws a game's SVG icon (Vite and many web games ship only an SVG favicon).
     implementation("com.caverock:androidsvg-aar:1.4")
+    testImplementation("junit:junit:4.13.2")
 }
