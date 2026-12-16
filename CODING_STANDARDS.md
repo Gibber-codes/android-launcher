@@ -6,10 +6,18 @@ Checks that can be automatic live in `.github/workflows/`.
 - **Domain words.** Names, comments and on-screen text use the words in `GLOSSARY.md`, not the words
   it lists under _Avoid_.
 - **Two apps.** `:app` (the launcher) and `:phone` (People) build apart, each by its own workflow in
-  `.github/workflows/`. A change to one doesn't reach into the other.
+  `.github/workflows/`. A change to one doesn't reach into the other; what both need goes in a
+  shared module, as updating does in `:updates`. The `modules` check in `check-docs.yml` makes sure
+  each module's tests run and that People rebuilds when a module it uses changes.
 - **Checks run on GitHub.** The job branch's build compiles and runs the unit tests
-  (`app/src/test`, `phone/src/test`); it is the only compile where `java` isn't on the PATH, so a
+  (`app/src/test`, `phone/src/test`, `updates/src/test`); it is the only compile where `java` isn't on the PATH, so a
   change is checked there before merging.
+
+## From the GWS-216 retro (2026-12-16)
+
+- **Code that tries several sources in turn takes its reader as a parameter**, so a test can give a
+  stand-in and check the order, the paging and when it gives up, not only the parsing. (GWS-216's
+  first version tested how each page is read, but not that the API comes before the pages.)
 
 ## From the GWS-221, 223, 225 retro (2026-12-16)
 
