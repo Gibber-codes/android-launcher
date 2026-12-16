@@ -33,23 +33,24 @@ object Recent {
         val calls = Calls.recent(context)
         val byKey = LinkedHashMap<String, RecentItem>()
 
+        val names = ConversationNames.of(context, version)
         for (c in conversations) {
-            val chatGroup = !c.isGroup && Sorting.threadName(context, c.id) != null
+            val chatGroup = names.isChatGroup(c.addresses, c.id)
             if (c.isGroup || chatGroup) {
                 byKey["g:${c.id}"] = RecentItem(
                     key = "g:${c.id}", addresses = c.addresses, threadId = c.id,
-                    name = GroupNames.title(context, c.addresses, c.title, c.id), photo = null, contactId = null,
+                    name = names.title(c.addresses, c.title, c.id), photo = null, contactId = null,
                     line = c.snippet.ifBlank { "Picture" }, date = c.date, unread = c.unread, missedCalls = 0, lastCall = null,
                     chatGroup = chatGroup,
                 )
             } else {
-                val address = c.addresses[0]
+                val address = c.addresses.firstOrNull() ?: continue
                 val key = Numbers.key(address)
                 if (byKey.containsKey(key)) continue
                 val match = Contacts.lookup(context, address, version)
                 byKey[key] = RecentItem(
                     key = key, addresses = c.addresses, threadId = c.id,
-                    name = match?.name ?: Numbers.pretty(address), photo = match?.photo, contactId = match?.contactId,
+                    name = ConversationNames.shown(match?.name, address), photo = match?.photo, contactId = match?.contactId,
                     line = c.snippet.ifBlank { "Picture" }, date = c.date, unread = c.unread, missedCalls = 0, lastCall = null,
                 )
             }
@@ -64,7 +65,7 @@ object Recent {
                 val match = Contacts.lookup(context, call.number, version)
                 byKey[key] = RecentItem(
                     key = key, addresses = listOf(call.number), threadId = null,
-                    name = match?.name ?: Numbers.pretty(call.number), photo = match?.photo, contactId = match?.contactId,
+                    name = ConversationNames.shown(match?.name, call.number), photo = match?.photo, contactId = match?.contactId,
                     line = call.describe(), date = call.date, unread = false, missedCalls = missedNew, lastCall = call,
                 )
             } else {

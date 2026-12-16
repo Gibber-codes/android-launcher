@@ -53,6 +53,7 @@ import codes.gibber.phone.PhoneApp
 import codes.gibber.phone.Screen
 import codes.gibber.phone.data.Calls
 import codes.gibber.phone.data.Contacts
+import codes.gibber.phone.data.ConversationNames
 import codes.gibber.phone.data.Numbers
 import codes.gibber.phone.data.Person
 import kotlinx.coroutines.Dispatchers
@@ -223,7 +224,7 @@ fun NewMessageScreen(main: MainActivity, screen: Screen.NewMessage) {
                     Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(16.dp)).background(Ink.Raised).padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(Contacts.lookup(main, n, version)?.name ?: Numbers.pretty(n), color = Ink.Text, fontSize = 15.sp)
+                    Text(ConversationNames.of(main, version).sender(n), color = Ink.Text, fontSize = 15.sp)
                     IconTap(Icons.Filled.Close, "Remove", Ink.Muted) { picked.remove(n) }
                 }
             }

@@ -15,6 +15,10 @@ object Numbers {
         return if (digits.length > 10) digits.takeLast(10) else digits
     }
 
+    /** How a group is known: its people's numbers, each as [key], sorted. The same people give the same key. */
+    fun groupKey(addresses: Collection<String>): String =
+        addresses.map { key(it) }.filter { it.isNotEmpty() }.sorted().joinToString(",")
+
     /** Drops what picture messages add to an address, like "/TYPE=PLMN". */
     fun clean(raw: String): String {
         var s = raw.trim()
