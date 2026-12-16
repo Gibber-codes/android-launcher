@@ -10,9 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
 
 /**
@@ -21,7 +19,12 @@ import java.net.URL
  * the FileProvider authority that hands a download to Android's installer ([fileAuthority]).
  * When to look and what to say stay in each app.
  */
-open class Updates(val releases: Releases, private val version: Int, private val fileAuthority: String) {
+open class Updates(
+    private val releases: Releases,
+    private val version: Int,
+    private val fileAuthority: String,
+    private val gitHub: GitHub = GitHub(),
+) {
 
     /**
      * The newest build, from GitHub's API, or from its web pages once the API's hourly limit (60 a hour,
@@ -36,28 +39,19 @@ open class Updates(val releases: Releases, private val version: Int, private val
     /** The newest build, when it is newer than this one. */
     suspend fun newer(): Release? = latest()?.takeIf(::isNewer)
 
-    private fun fromLatest(): Release? = textOf("$API/releases/latest", api = true)?.let(releases::fromLatest)
+    private fun fromLatest(): Release? = gitHub.text("${GitHub.API}/releases/latest", api = true)?.let(releases::fromLatest)
 
     /** The latest-release page redirects to its tag and has no hourly limit. */
-    private fun fromRedirect(): Release? = try {
-        val conn = URL("${Releases.REPO}/releases/latest").openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = false
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 10_000
-        if (conn.responseCode in 300..399) releases.fromRedirect(conn.getHeaderField("Location")) else null
-    } catch (_: Exception) {
-        null
-    }
+    private fun fromRedirect(): Release? = releases.fromRedirect(gitHub.redirect("${GitHub.SITE}/releases/latest"))
 
     /** Launcher builds share the list, so it looks through up to three pages of 100. */
     private fun fromList(): Release? {
         var best: Release? = null
         for (page in 1..3) {
-            val text = textOf("$API/releases?per_page=100&page=$page", api = true) ?: break
+            val text = gitHub.text("${GitHub.API}/releases?per_page=100&page=$page", api = true) ?: break
             val found = releases.newestIn(text)
             if (found != null && (best == null || found.build > best.build)) best = found
-            val count = try { JSONArray(text).length() } catch (_: Exception) { 0 }
-            if (count < 100) break
+            if (releases.countIn(text) < 100) break
         }
         return best
     }
@@ -67,22 +61,12 @@ open class Updates(val releases: Releases, private val version: Int, private val
      * People's, so after the feed it reads older pages, about 60 releases back in all.
      */
     private fun fromPages(): Release? {
-        val pages = listOf("${Releases.REPO}/releases.atom") + (2..6).map { "${Releases.REPO}/releases?page=$it" }
+        val pages = listOf("${GitHub.SITE}/releases.atom") + (2..6).map { "${GitHub.SITE}/releases?page=$it" }
         for (page in pages) {
-            val text = textOf(page, api = false) ?: return null
+            val text = gitHub.text(page, api = false) ?: return null
             releases.newestOnPage(text)?.let { return it }
         }
         return null
-    }
-
-    private fun textOf(url: String, api: Boolean): String? = try {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        if (api) conn.setRequestProperty("Accept", "application/vnd.github+json")
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 15_000
-        if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
-    } catch (_: Exception) {
-        null
     }
 
     /** Downloads the build into the app's cache, in place of any earlier download. */
@@ -94,10 +78,7 @@ open class Updates(val releases: Releases, private val version: Int, private val
             var url = URL(release.apkUrl)
             // GitHub sends the file from another host; follow those hops by hand.
             repeat(5) {
-                val conn = url.openConnection() as HttpURLConnection
-                conn.instanceFollowRedirects = false
-                conn.connectTimeout = 15_000
-                conn.readTimeout = 60_000
+                val conn = GitHub.open(url, readTimeout = 60_000, connectTimeout = 15_000)
                 val code = conn.responseCode
                 if (code in 300..399) {
                     url = URL(url, conn.getHeaderField("Location"))
@@ -163,9 +144,5 @@ open class Updates(val releases: Releases, private val version: Int, private val
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-    }
-
-    private companion object {
-        const val API = "https://api.github.com/repos/Gibber-codes/android-launcher"
     }
 }

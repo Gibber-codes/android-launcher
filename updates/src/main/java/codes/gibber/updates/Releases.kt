@@ -17,11 +17,11 @@ class Releases(val tagPrefix: String, val apk: String, val preRelease: Boolean) 
     private val linkedTag = Regex("""releases/tag/${Regex.escape(tagPrefix)}(\d+)"""")
 
     /** The build number in a tag of this app's, such as 58 in build-58; null for any other tag. */
-    fun buildOf(tag: String?): Int? =
+    private fun buildOf(tag: String?): Int? =
         tag?.takeIf { it.startsWith(tagPrefix) }?.removePrefix(tagPrefix)?.takeIf { it.all(Char::isDigit) }?.toIntOrNull()
 
     /** Where a build's APK downloads from, built without the API. */
-    fun downloadUrl(build: Int) = "$REPO/releases/download/$tagPrefix$build/$apk"
+    private fun downloadUrl(build: Int) = "${GitHub.SITE}/releases/download/$tagPrefix$build/$apk"
 
     /** The file a download of [release] is saved as. */
     fun fileFor(release: Release) = "${apk.removeSuffix(".apk")}-${release.build}.apk"
@@ -39,6 +39,13 @@ class Releases(val tagPrefix: String, val apk: String, val preRelease: Boolean) 
         (0 until list.length()).mapNotNull { fromRelease(list.getJSONObject(it)) }.maxByOrNull { it.build }
     } catch (_: Exception) {
         null
+    }
+
+    /** How many releases a page of the API's list holds; fewer than asked for means it is the last page. */
+    fun countIn(json: String): Int = try {
+        JSONArray(json).length()
+    } catch (_: Exception) {
+        0
     }
 
     /** The latest-release page redirects to its tag (…/releases/tag/build-58); null when it points anywhere else. */
@@ -66,8 +73,4 @@ class Releases(val tagPrefix: String, val apk: String, val preRelease: Boolean) 
     /** A text field, or null when it is missing or JSON null (the phone's org.json would give "null"). */
     private fun textIn(obj: JSONObject, key: String): String? = if (obj.isNull(key)) null else obj.optString(key)
 
-    companion object {
-        /** Both apps post their builds to this one repo. */
-        const val REPO = "https://github.com/Gibber-codes/android-launcher"
-    }
 }
