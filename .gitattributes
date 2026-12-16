@@ -1,0 +1,3 @@
+# Text files keep LF endings whatever tool writes them; Windows scripts keep CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
