@@ -1,0 +1,24 @@
+name: Check docs
+
+# The docs name code files by name (`HomePc.kt`); a file moved or renamed leaves them pointing
+# nowhere (GWS-212's README still said HubApi.kt). Runs on every push, so a move is caught at once.
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every file the docs name is in the repo
+        run: |
+          missing=0
+          for f in $(grep -ohE '`[A-Za-z0-9_./-]+\.(kt|kts|yml|md)`' README.md GLOSSARY.md CLAUDE.md CODING_STANDARDS.md | tr -d '`' | sort -u); do
+            if [ -z "$(git ls-files -- "$f" "**/$f")" ]; then
+              echo "::error::The docs name $f, which isn't in the repo"
+              missing=1
+            fi
+          done
+          exit $missing
