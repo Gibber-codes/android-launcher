@@ -240,5 +240,4 @@ class HubApi(hubUrl: String) {
             false
         }
     }
-
 }
