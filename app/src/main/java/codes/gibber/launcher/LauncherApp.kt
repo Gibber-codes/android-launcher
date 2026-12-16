@@ -23,8 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -106,22 +106,27 @@ fun LauncherApp(
             hubUrl = normalizeHubUrl(prefs.hubUrl)
         }
 
-        SideEffect {
-            HubLink.open = { closeApps(); hubOpen = true }
-            HubLink.openSettings = { closeApps(); settingsOpen = true }
-            HubLink.openIdeas = { closeApps(); ideasOpen = true }
-            HubGames.open = { id -> closeApps(); gameMenu = id }
-            HubGames.play = { id ->
-                val live = catalogue.game(id)?.live.orEmpty()
-                if (live.isNotBlank()) {
-                    closeApps()
-                    gamePage = GamePage(live, id)
-                }
-            }
-            Apps.onLaunch = { app ->
-                prefs.countLaunch(app.key)
-                launches = prefs.launches
-            }
+        // Every app in the list opens through this one, handed down as LocalOpener.
+        val opener = remember {
+            Opener(
+                hub = { closeApps(); hubOpen = true },
+                settings = { closeApps(); settingsOpen = true },
+                ideas = { closeApps(); ideasOpen = true },
+                gameMenu = { id -> closeApps(); gameMenu = id },
+                gameLive = { id ->
+                    val live = catalogue.game(id)?.live.orEmpty()
+                    if (live.isNotBlank()) {
+                        closeApps()
+                        gamePage = GamePage(live, id)
+                    }
+                },
+                shortcut = { Shortcuts.launch(context, it) },
+                android = { Apps.start(context, it) },
+                counted = { app ->
+                    prefs.countLaunch(app.key)
+                    launches = prefs.launches
+                },
+            )
         }
 
         // A game you installed from Chrome (same name as the game) lends it its picture and address.
@@ -208,136 +213,135 @@ fun LauncherApp(
         val drawerShown by animateFloatAsState(if (appsOpen || searchOpen) 1f else 0f, tween(420, easing = LogoEasing), label = "drawer")
 
         val onHome = !appsOpen && !searchOpen && !covered
-        Box(Modifier.fillMaxSize().logoTaps(logo, enabled = onHome).logoSpin(logo, enabled = onHome)) {
-            OrbBackground()
-            LogoBackground(logo, level = if (searchOpen) 2 else if (appsOpen) 1 else 0, covered = covered)
-            Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - drawerShown }.systemBarsPadding()) {
-                // Home is the only page: no tabs, nothing to swipe left or right to.
-                HomePage(
-                    kit,
-                    prefs,
-                    onOpenPlayer = { playerOpen = true },
-                    onHoldEmpty = { wallMenu = true },
-                    widgets = {
-                        WidgetArea(
-                            ids = widgetIds,
-                            onIdsChange = { widgetIds = it; prefs.widgets = it },
-                            picking = pickingWidget,
-                            onPickingChange = { pickingWidget = it },
-                            removing = removingWidget,
-                            onRemovingChange = { removingWidget = it },
-                        )
-                    },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = appsOpen && !searchOpen,
-                enter = slideInVertically(tween(420, easing = LogoEasing)) { it },
-                exit = if (searchOpen) fadeOut(tween(200)) else slideOutVertically(tween(420, easing = LogoEasing)) { it },
-            ) {
-                MyApps(
-                    kit = kit,
-                    hubUrl = hubUrl,
-                    seenBuild = prefs.seenBuild,
-                    onOpenSearch = { searchOpen = true },
-                    onAddGame = { closeApps(); hubOpen = true },
-                    onClose = { appsOpen = false },
-                )
-            }
-            AnimatedVisibility(visible = searchOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-                Search(
-                    // A game with a live app shows once in the list: as the app that plays it.
-                    apps = apps.filterNot { a ->
-                        HubGames.isMenu(a) && apps.any { HubGames.isLive(it) && HubGames.idOf(it) == HubGames.idOf(a) }
-                    },
-                    favorites = favorites,
-                    onFavoritesChange = ::saveFavorites,
-                    onClose = { searchOpen = false },
-                    onAppsChanged = onAppsChanged,
-                    seenBuild = prefs.seenBuild,
-                    onAskMove = { moving = it },
-                )
-            }
-            if (playerOpen) PlayerScreen(onClose = { playerOpen = false })
-            if (ideasOpen) IdeasScreen(hubUrl, onClose = { ideasOpen = false })
-            if (hubOpen) {
-                key(hubUrl) {
-                    HubScreen(hubUrl = hubUrl, onSaveUrl = ::saveHubUrl, isShown = true, onGoHome = { hubOpen = false })
-                }
-            }
-            if (settingsOpen) {
-                SettingsScreen(
-                    prefs = prefs,
-                    hubUrl = hubUrl,
-                    onSaveUrl = ::saveHubUrl,
-                    resumes = resumes,
-                    onClose = { settingsOpen = false },
-                )
-            }
-            val menuFor = gameMenu
-            if (menuFor != null) {
-                GameMenu(
-                    id = menuFor,
-                    name = catalogue.game(menuFor)?.name ?: menuFor,
-                    prefs = prefs,
-                    hubUrl = hubUrl,
-                    // Your games live on the Dev page, so their menus always offer the dev server.
-                    devMode = true,
-                    onPlay = { gamePage = it; gameMenu = null },
-                    onLiveChanged = onAppsChanged,
-                    onClose = { gameMenu = null },
-                )
-            }
-            val playing = gamePage
-            if (playing != null) {
-                key(playing.url) {
-                    GameScreen(page = playing, hubUrl = hubUrl, onClose = { gamePage = null })
-                }
-            }
-            if (wallMenu) {
-                AlertDialog(
-                    onDismissRequest = { wallMenu = false },
-                    title = { Text("Home screen") },
-                    text = {
-                        Column {
-                            Text(
-                                "Add a widget",
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable { wallMenu = false; pickingWidget = true }
-                                    .padding(vertical = 10.dp),
+        CompositionLocalProvider(LocalOpener provides opener) {
+            Box(Modifier.fillMaxSize().logoTaps(logo, enabled = onHome).logoSpin(logo, enabled = onHome)) {
+                OrbBackground()
+                LogoBackground(logo, level = if (searchOpen) 2 else if (appsOpen) 1 else 0, covered = covered)
+                Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - drawerShown }.systemBarsPadding()) {
+                    // Home is the only page: no tabs, nothing to swipe left or right to.
+                    HomePage(
+                        kit,
+                        prefs,
+                        onOpenPlayer = { playerOpen = true },
+                        onHoldEmpty = { wallMenu = true },
+                        widgets = {
+                            WidgetArea(
+                                ids = widgetIds,
+                                onIdsChange = { widgetIds = it; prefs.widgets = it },
+                                picking = pickingWidget,
+                                onPickingChange = { pickingWidget = it },
+                                removing = removingWidget,
+                                onRemovingChange = { removingWidget = it },
                             )
-                            if (widgetIds.isNotEmpty()) {
+                        },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = appsOpen && !searchOpen,
+                    enter = slideInVertically(tween(420, easing = LogoEasing)) { it },
+                    exit = if (searchOpen) fadeOut(tween(200)) else slideOutVertically(tween(420, easing = LogoEasing)) { it },
+                ) {
+                    MyApps(
+                        kit = kit,
+                        hubUrl = hubUrl,
+                        seenBuild = prefs.seenBuild,
+                        onOpenSearch = { searchOpen = true },
+                        onAddGame = { closeApps(); hubOpen = true },
+                        onClose = { appsOpen = false },
+                    )
+                }
+                AnimatedVisibility(visible = searchOpen, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+                    Search(
+                        // A game with a live app shows once in the list: as the app that plays it.
+                        apps = Apps.oneEntryPerGame(apps),
+                        favorites = favorites,
+                        onFavoritesChange = ::saveFavorites,
+                        onClose = { searchOpen = false },
+                        onAppsChanged = onAppsChanged,
+                        seenBuild = prefs.seenBuild,
+                        onAskMove = { moving = it },
+                    )
+                }
+                if (playerOpen) PlayerScreen(onClose = { playerOpen = false })
+                if (ideasOpen) IdeasScreen(hubUrl, onClose = { ideasOpen = false })
+                if (hubOpen) {
+                    key(hubUrl) {
+                        HubScreen(hubUrl = hubUrl, onSaveUrl = ::saveHubUrl, isShown = true, onGoHome = { hubOpen = false })
+                    }
+                }
+                if (settingsOpen) {
+                    SettingsScreen(
+                        prefs = prefs,
+                        hubUrl = hubUrl,
+                        onSaveUrl = ::saveHubUrl,
+                        resumes = resumes,
+                        onClose = { settingsOpen = false },
+                    )
+                }
+                val menuFor = gameMenu
+                if (menuFor != null) {
+                    GameMenu(
+                        id = menuFor,
+                        name = catalogue.game(menuFor)?.name ?: menuFor,
+                        prefs = prefs,
+                        hubUrl = hubUrl,
+                        // Your games live on the Dev page, so their menus always offer the dev server.
+                        devMode = true,
+                        onPlay = { gamePage = it; gameMenu = null },
+                        onLiveChanged = onAppsChanged,
+                        onClose = { gameMenu = null },
+                    )
+                }
+                val playing = gamePage
+                if (playing != null) {
+                    key(playing.url) {
+                        GameScreen(page = playing, hubUrl = hubUrl, onClose = { gamePage = null })
+                    }
+                }
+                if (wallMenu) {
+                    AlertDialog(
+                        onDismissRequest = { wallMenu = false },
+                        title = { Text("Home screen") },
+                        text = {
+                            Column {
                                 Text(
-                                    "Remove a widget",
+                                    "Add a widget",
                                     color = Color.White,
                                     fontSize = 17.sp,
                                     modifier = Modifier.fillMaxWidth()
-                                        .clickable { wallMenu = false; removingWidget = true }
+                                        .clickable { wallMenu = false; pickingWidget = true }
                                         .padding(vertical = 10.dp),
                                 )
+                                if (widgetIds.isNotEmpty()) {
+                                    Text(
+                                        "Remove a widget",
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable { wallMenu = false; removingWidget = true }
+                                            .padding(vertical = 10.dp),
+                                    )
+                                }
                             }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { wallMenu = false }) { Text("Cancel") } },
-                )
-            }
-            val app = moving
-            if (app != null) {
-                MoveDialog(
-                    app = app,
-                    moved = moved,
-                    hubProjects = hubProjects,
-                    onMove = { a, section ->
-                        moved = if (section == null) moved - a.key else moved + (a.key to section)
-                        prefs.sections = moved
-                    },
-                    onDismiss = { moving = null },
-                )
+                        },
+                        confirmButton = { TextButton(onClick = { wallMenu = false }) { Text("Cancel") } },
+                    )
+                }
+                val app = moving
+                if (app != null) {
+                    MoveDialog(
+                        app = app,
+                        moved = moved,
+                        hubProjects = hubProjects,
+                        onMove = { a, section ->
+                            moved = if (section == null) moved - a.key else moved + (a.key to section)
+                            prefs.sections = moved
+                        },
+                        onDismiss = { moving = null },
+                    )
+                }
             }
         }
     }
 }
-

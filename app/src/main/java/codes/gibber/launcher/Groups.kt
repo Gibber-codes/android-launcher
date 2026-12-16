@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -134,7 +133,7 @@ fun GroupCell(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GroupDialog(cell: Cell.Many, onTakeOut: (AppEntry) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val opener = LocalOpener.current
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -165,7 +164,7 @@ fun GroupDialog(cell: Cell.Many, onTakeOut: (AppEntry) -> Unit, onDismiss: () ->
                                     .heightIn(min = 64.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .combinedClickable(
-                                        onClick = { onDismiss(); Apps.launch(context, app) },
+                                        onClick = { onDismiss(); opener.open(app) },
                                         onLongClick = { menuOpen = true },
                                     ),
                             ) {

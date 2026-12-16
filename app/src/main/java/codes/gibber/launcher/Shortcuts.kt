@@ -14,12 +14,8 @@ import android.os.UserManager
  * to it, so ones made under another home app have to be added again here.
  */
 object Shortcuts {
-    private const val PREFIX = "shortcut:"
-
     /** The pinned shortcut behind each list entry, by its key. */
     private val byKey = mutableMapOf<String, ShortcutInfo>()
-
-    fun isShortcut(app: AppEntry) = app.activityName.startsWith(PREFIX)
 
     fun load(context: Context): List<AppEntry> {
         val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return emptyList()
@@ -40,7 +36,7 @@ object Shortcuts {
                 val entry = AppEntry(
                     label = (info.shortLabel ?: info.longLabel ?: info.`package`).toString(),
                     packageName = info.`package`,
-                    activityName = PREFIX + info.id,
+                    activityName = AppKind.SHORTCUT_PREFIX + info.id,
                 )
                 byKey[entry.key] = info
                 entry

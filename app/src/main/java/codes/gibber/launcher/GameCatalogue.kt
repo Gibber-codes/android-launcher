@@ -77,7 +77,7 @@ class GameCatalogue(private val store: GameStore) {
         var changed = false
         store.list.forEach { (id, name) ->
             val copy = apps.firstOrNull {
-                !HubLink.isOwn(it) && it.label.trim().equals(name.trim(), ignoreCase = true)
+                !it.kind.isOwn && it.label.trim().equals(name.trim(), ignoreCase = true)
             } ?: return@forEach
             copies[id] = copy
             val address = addressOf(copy)

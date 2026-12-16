@@ -192,10 +192,10 @@ object Speakers {
     }
 
     /** Opens the maker's app; when it isn't on the phone, the Play Store's search for it. */
-    fun openApp(context: Context, gear: Gear): String? {
+    fun openApp(context: Context, opener: Opener, gear: Gear): String? {
         val app = Apps.load(context).firstOrNull { it.label.contains(gear.app, ignoreCase = true) }
         if (app != null) {
-            Apps.launch(context, app)
+            opener.open(app)
             return null
         }
         val q = Uri.encode(gear.app)
@@ -219,6 +219,7 @@ object Speakers {
 @Composable
 fun MusicButtons() {
     val context = LocalContext.current
+    val opener = LocalOpener.current
     var connected by remember { mutableStateOf(Speakers.connected(context)) }
     var on by remember { mutableStateOf(Speakers.isOn(context)) }
     var polled by remember { mutableStateOf(Battery.levels(context)) }
@@ -311,7 +312,7 @@ fun MusicButtons() {
                     "${gear.name}, ${if (lit) "connected" else "not connected"}${battery?.let { ", battery $it%" } ?: ""}",
                     if (lit) Color(0xFFFF5A00) else Dark.Frost,
                     Modifier.weight(1f),
-                    onTap = { note = Speakers.openApp(context, gear) },
+                    onTap = { note = Speakers.openApp(context, opener, gear) },
                 ) {
                     val colour = if (lit) Color.White else Dark.W62
                     if (battery != null) BatteryRing(battery) { Glyph(gear.glyph, 20.dp, colour) }

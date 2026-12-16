@@ -104,8 +104,8 @@ class GameCatalogueTest {
         val entries = catalogue.entries("codes.gibber.launcher")
 
         assertEquals(3, entries.size)
-        assertEquals(2, entries.count { HubGames.isMenu(it) })
-        assertEquals(listOf("drift"), entries.filter { HubGames.isLive(it) }.map { HubGames.idOf(it) })
+        assertEquals(2, entries.count { it.kind is AppKind.GameMenu })
+        assertEquals(listOf("drift"), entries.mapNotNull { (it.kind as? AppKind.GameLive)?.id })
     }
 
     @Test
