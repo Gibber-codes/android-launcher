@@ -18,6 +18,13 @@ class UpdaterTest {
     }
 
     @Test
+    fun aReleasesWebPageLinksToItsTagsWithoutTheHost() {
+        val page = """<a href="/Gibber-codes/android-launcher/releases/tag/build-68">x</a>""" +
+            """<a href="/Gibber-codes/android-launcher/releases/tag/phone-20">People build 20</a>"""
+        assertEquals(20, Updater.newestOnPage(page)?.build)
+    }
+
+    @Test
     fun aPageWithOnlyLauncherBuildsHasNone() {
         assertNull(Updater.newestOnPage(tag("build-111") + tag("build-109")))
     }

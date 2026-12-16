@@ -32,10 +32,10 @@ object Updater {
     /**
      * GitHub's releases feed and web pages have no hourly limit, unlike the API, whose 60 an hour a phone
      * network's shared address soon uses up. Each holds 10 releases, newest first, and launcher builds
-     * outnumber phone builds, so after the feed it reads a few older pages. None found there: null, as before.
+     * outnumber phone builds, so after the feed it reads older pages, about 60 releases back in all. None found there: null, as before.
      */
     private suspend fun fromPages(): Release? = withContext(Dispatchers.IO) {
-        val pages = listOf("$REPO/releases.atom") + (2..4).map { "$REPO/releases?page=$it" }
+        val pages = listOf("$REPO/releases.atom") + (2..6).map { "$REPO/releases?page=$it" }
         for (page in pages) {
             val text = textOf(page) ?: return@withContext null
             newestOnPage(text)?.let { return@withContext it }
@@ -52,6 +52,7 @@ object Updater {
         null
     }
 
+    /** A link to a phone-N release, ending at its closing quote, so phone-20-rc or phone-x is no build. */
     private val PHONE_TAG = Regex("""releases/tag/phone-(\d+)"""")
 
     /** The newest phone-N build a releases feed or page links to, or null when it links to none. */
