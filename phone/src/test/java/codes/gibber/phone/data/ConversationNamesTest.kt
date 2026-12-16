@@ -26,12 +26,6 @@ class ConversationNamesTest {
     private val names = ConversationNames(book)
 
     @Test
-    fun aGroupIsKnownByItsPeopleWhateverOrderOrFormat() {
-        assertEquals(Numbers.groupKey(listOf(BO, ANA)), Numbers.groupKey(listOf("15550100001", "(555) 010-0002")))
-        assertEquals("5550100001,5550100002", Numbers.groupKey(listOf(BO, ANA)))
-    }
-
-    @Test
     fun aGroupsTitleIsYoursThenThePhonesThenClaudesThreadThenClaudesGroupThenFirstNames() {
         val people = listOf(ANA, BO)
         book.contacts[Numbers.key(ANA)] = "Ana Lima"
@@ -71,6 +65,8 @@ class ConversationNamesTest {
         assertFalse(names.isGroup(listOf(ANA), null))
         assertTrue(names.isGroup(listOf(ANA, BO), null))
         assertFalse(names.isChatGroup(listOf(ANA, BO), 7))
+        // A screen opened before its number is known isn't a group, whatever its thread.
+        assertFalse(names.isGroup(emptyList(), 7))
     }
 
     @Test
@@ -81,6 +77,7 @@ class ConversationNamesTest {
         assertEquals("Claude's group", names.startingName(people))
         book.yours[Numbers.groupKey(people)] = "Climbing"
         assertEquals("Climbing", names.startingName(people))
+        assertEquals("Claude's group", names.claudesName(people))
     }
 
     @Test

@@ -44,7 +44,7 @@ object Recent {
                     chatGroup = chatGroup,
                 )
             } else {
-                val address = c.addresses[0]
+                val address = c.addresses.firstOrNull() ?: continue
                 val key = Numbers.key(address)
                 if (byKey.containsKey(key)) continue
                 val match = Contacts.lookup(context, address, version)

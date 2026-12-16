@@ -24,7 +24,7 @@ interface NameBook {
 class ConversationNames(private val book: NameBook) {
     /** A chat-style group: it reaches the phone with one member, and Claude names its thread as a group. */
     fun isChatGroup(addresses: Collection<String>, threadId: Long?): Boolean =
-        addresses.size < 2 && threadId?.let(book::claudesThread) != null
+        addresses.size == 1 && threadId?.let(book::claudesThread) != null
 
     fun isGroup(addresses: Collection<String>, threadId: Long?): Boolean =
         addresses.size > 1 || isChatGroup(addresses, threadId)
@@ -41,8 +41,10 @@ class ConversationNames(private val book: NameBook) {
             ?: addresses.joinToString(", ") { a -> book.contact(a)?.substringBefore(' ') ?: Numbers.pretty(a) }
 
     /** Where renaming a group starts: your name for it, else Claude's. */
-    fun startingName(addresses: Collection<String>): String? =
-        byMembers(addresses, book::yours) ?: byMembers(addresses, book::claudesGroup)
+    fun startingName(addresses: Collection<String>): String? = byMembers(addresses, book::yours) ?: claudesName(addresses)
+
+    /** Claude's name for a group, from the sorting on your PC, to suggest when it has none yet. */
+    fun claudesName(addresses: Collection<String>): String? = byMembers(addresses, book::claudesGroup)
 
     /** Who sent a text or is on a call: their contact name, else the number. */
     fun sender(address: String): String = shown(book.contact(address), address)
