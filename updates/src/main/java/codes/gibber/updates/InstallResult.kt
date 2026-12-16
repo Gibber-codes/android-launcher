@@ -1,4 +1,4 @@
-package codes.gibber.phone
+package codes.gibber.updates
 
 import android.content.BroadcastReceiver
 import android.content.Context

@@ -7,6 +7,8 @@ on:
   push:
     paths:
       - "phone/**"
+      # The updater People shares with the launcher.
+      - "updates/**"
       - ".github/workflows/build-phone.yml"
       - "settings.gradle.kts"
       - "build.gradle.kts"
@@ -46,7 +48,7 @@ jobs:
         run: |
           if [ -z "$LAUNCHER_KEYSTORE" ]; then unset LAUNCHER_KEYSTORE; fi
           chmod +x gradlew
-          ./gradlew :phone:testReleaseUnitTest :phone:assembleRelease
+          ./gradlew :updates:testReleaseUnitTest :phone:testReleaseUnitTest :phone:assembleRelease
           cp phone/build/outputs/apk/release/phone-release.apk gibber-phone.apk
 
       - uses: actions/upload-artifact@v4

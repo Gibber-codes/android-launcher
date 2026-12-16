@@ -55,7 +55,7 @@ jobs:
         run: |
           if [ -z "$LAUNCHER_KEYSTORE" ]; then unset LAUNCHER_KEYSTORE; fi
           chmod +x gradlew
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease
+          ./gradlew :updates:testReleaseUnitTest :app:testReleaseUnitTest :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk gibber-launcher.apk
 
       - uses: actions/upload-artifact@v4

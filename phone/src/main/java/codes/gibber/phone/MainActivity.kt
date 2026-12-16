@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
     /** Other apps asking to dial or text a number, and taps on our own notifications. */
     private fun handle(intent: Intent?) {
         intent ?: return
-        if (intent.action == UpdateNotice.ACTION) {
+        if (intent.action == UpdateNotice.action) {
             startUpdate()
             return
         }
