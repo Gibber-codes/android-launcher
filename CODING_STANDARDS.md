@@ -1,6 +1,7 @@
 # Coding standards
 
-Read by the reviewer. Made from the rules `CLAUDE.md` already states; `/retro` adds to it.
+Read by the reviewer (`matt-code-review`), not the builder. Made from the rules `CLAUDE.md` already states; `/retro` adds to it.
+Checks that can be automatic live in `.github/workflows/`.
 
 - **Domain words.** Names, comments and on-screen text use the words in `GLOSSARY.md`, not the words
   it lists under _Avoid_.
@@ -23,3 +24,12 @@ Read by the reviewer. Made from the rules `CLAUDE.md` already states; `/retro` a
   The unit tests use json-java, where `optString` on a null gives `""`; the phone's org.json gives
   `"null"`. A passing test doesn't cover that difference.
 - **Test files.** Each test class sits in a file of its own name. `TestFilesTest` in each app checks this.
+
+## From the GWS-212, 211 retro (2026-12-16)
+
+- **A test checks what the code works out, not the text it builds.** A test that rebuilds the same
+  template as the code (`"http://$ADDRESS:$PORT"` against a constant made the same way) can't fail;
+  drop it. (GWS-212)
+- **Code that reads an outside feed or page is tested on a copy of the real thing, in each form it
+  comes in**, such as a feed's full links and a web page's links without the host. Where the card's plan
+  assumed something about that source, the card's notes say it was checked against the live source. (GWS-211)
