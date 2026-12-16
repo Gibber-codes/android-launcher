@@ -3,7 +3,6 @@ package codes.gibber.launcher
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -52,9 +51,10 @@ data class WaitingSession(
     val link: String?,
 )
 
-/** What the hub on the PC answers, read the same way its own page reads it. */
+/** Asks the hub on the PC; [HubAnswers] reads what it answers and [HubAddress] builds its pages. */
 class HubApi(hubUrl: String) {
-    private val base: String = Uri.parse(hubUrl).let { "${it.scheme ?: "http"}://${it.encodedAuthority}" }
+    private val address = HubAddress(hubUrl)
+    private val base: String = address.base
 
     /** Where the hub hands out a game's icon, read from its folder on the PC. */
     fun iconUrl(id: String) = "$base/api/workspaces/icon/${Uri.encode(id)}"
@@ -84,150 +84,41 @@ class HubApi(hubUrl: String) {
         }
     }
 
-    private suspend fun json(path: String): Any? {
-        val a = call(path) ?: return null
-        if (a.code !in 200..299) return null
-        return try {
-            val t = a.body.trim()
-            when {
-                t.startsWith("[") -> JSONArray(t)
-                t.startsWith("{") -> JSONObject(t)
-                else -> null
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
+    /** The answer's text when the hub said yes, or null when it can't be reached or said no. */
+    private suspend fun text(path: String): String? = call(path)?.takeIf { it.code in 200..299 }?.body
 
     /** The hub's name, or null when the PC can't be reached. */
-    suspend fun name(): String? = (json("/api/name") as? JSONObject)?.optString("name")?.ifBlank { null }
+    suspend fun name(): String? = text("/api/name")?.let(HubAnswers::name)
 
-    suspend fun workspaces(): List<HubWorkspace>? {
-        val arr = json("/api/workspaces") as? JSONArray ?: return null
-        return (0 until arr.length()).mapNotNull { i ->
-            val w = arr.optJSONObject(i) ?: return@mapNotNull null
-            val navArr = w.optJSONArray("nav")
-            val nav = if (navArr == null) emptyList() else (0 until navArr.length()).mapNotNull { j ->
-                navArr.optJSONObject(j)?.let { HubNav(it.optString("id"), it.optString("name"), it.optString("path", "/")) }
-            }
-            HubWorkspace(
-                id = w.optString("id"),
-                name = w.optString("name"),
-                port = w.optInt("port"),
-                startable = w.optBoolean("startable"),
-                state = w.optString("state", "down"),
-                nav = nav,
-                group = w.optString("group"),
-                live = w.optString("live").takeIf { it.startsWith("https://") },
-            )
-        }
-    }
-
-    private fun limitOf(o: JSONObject?): HubLimit? =
-        o?.let { HubLimit(it.optDouble("used", 0.0).toInt(), it.optString("resets")) }
-
-    private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key).ifBlank { null }
+    suspend fun workspaces(): List<HubWorkspace>? = text("/api/workspaces")?.let(HubAnswers::workspaces)
 
     /** Both Claude accounts' limits, or null when the hub has none (or isn't Gibber Hub). */
-    suspend fun usage(): List<HubAccount>? {
-        val o = json("/api/usage") as? JSONObject ?: return null
-        val arr = o.optJSONArray("accounts") ?: return null
-        return (0 until arr.length()).mapNotNull { i ->
-            val a = arr.optJSONObject(i) ?: return@mapNotNull null
-            val pace = a.optJSONObject("pace")?.let {
-                HubPace(it.optString("state"), it.optInt("unused"), it.str("runsOut"))
-            }
-            HubAccount(
-                name = a.optString("name"),
-                plan = a.str("plan"),
-                error = a.str("error"),
-                session = limitOf(a.optJSONObject("session")),
-                week = limitOf(a.optJSONObject("week")),
-                pace = pace,
-            )
-        }
-    }
+    suspend fun usage(): List<HubAccount>? = text("/api/usage")?.let(HubAnswers::usage)
 
-    suspend fun inbox(): List<HubInboxItem>? {
-        val arr = json("/api/inbox") as? JSONArray ?: return null
-        return (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let { HubInboxItem(it.optString("id"), it.optString("kind"), it.optString("state"), it.str("note")) }
-        }
-    }
+    suspend fun inbox(): List<HubInboxItem>? = text("/api/inbox")?.let(HubAnswers::inbox)
 
-    /**
-     * The Idea column of your board, newest first: `/api/ideas` answering `{ ideas: [{ key, title, kind }] }`
-     * or the list alone. Null when the hub can't be reached or doesn't send ideas yet.
-     */
-    suspend fun ideas(): List<Idea>? {
-        val any = json("/api/ideas")
-        val arr = (any as? JSONObject)?.optJSONArray("ideas") ?: any as? JSONArray ?: return null
-        return (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let { Idea(it.optString("key"), it.optString("title"), it.optString("kind")) }
-                ?.takeIf { it.title.isNotBlank() }
-        }
-    }
+    /** The Idea column of your board, newest first. Null when the hub can't be reached or doesn't send ideas yet. */
+    suspend fun ideas(): List<Idea>? = text("/api/ideas")?.let(HubAnswers::ideas)
 
     /** The sessions waiting on you, newest first (`/api/waiting`, a hub add-on). Null when the hub can't be reached. */
-    suspend fun waiting(): List<WaitingSession>? {
-        val arr = (json("/api/waiting") as? JSONObject)?.optJSONArray("sessions") ?: return null
-        return (0 until arr.length()).mapNotNull { i ->
-            val s = arr.optJSONObject(i) ?: return@mapNotNull null
-            WaitingSession(
-                title = s.optString("title").ifBlank { "Untitled session" },
-                project = s.optString("project"),
-                kind = s.optString("kind"),
-                ask = s.optString("ask"),
-                at = s.optLong("at"),
-                link = s.str("link")?.takeIf { it.startsWith("https://claude.ai/") },
-            )
-        }
-    }
+    suspend fun waiting(): List<WaitingSession>? = text("/api/waiting")?.let(HubAnswers::waiting)
 
     /** Starts or stops a workspace. Null when it worked, or what the hub said went wrong. */
     suspend fun press(what: String, id: String): String? {
         val a = call("/api/workspaces/$what", JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
-        if (a.code in 200..299) return null
-        return try {
-            JSONObject(a.body).optString("error").ifBlank { null }
-        } catch (e: Exception) {
-            null
-        } ?: "The hub said no (error ${a.code})."
+        return HubAnswers.pressProblem(a.code, a.body)
     }
 
-    /**
-     * A workspace's page as the phone reaches it: the PC's address, its own port. A hub saved by its
-     * https address has its games over https too, each at its port plus 10000 (the hub's GWS-196).
-     */
-    fun pageOf(w: HubWorkspace, path: String = "/"): String {
-        val at = Uri.parse(base)
-        val port = if (at.scheme == "https") w.port + HomePc.HTTPS_UP else w.port
-        return "${at.scheme}://${at.host}:$port${slashed(path)}"
-    }
-
-    /**
-     * The same page over https, where the PC's Tailscale serves it, or null when this hub has no https
-     * name the launcher knows. A phone gives the microphone only to an https page (a game's Voice).
-     */
-    fun securePageOf(w: HubWorkspace, path: String = "/"): String? {
-        val at = Uri.parse(base)
-        return when {
-            at.scheme == "https" -> pageOf(w, path)
-            at.host == HomePc.ADDRESS -> HomePc.securePage(w.port, slashed(path))
-            else -> null
-        }
-    }
+    fun pageOf(w: HubWorkspace, path: String = "/"): String = address.pageOf(w, path)
 
     /**
      * A game's dev build: its https page when that answers, so it can use the microphone, else its
      * plain page, since Tailscale serves over https only the ports it was told to.
      */
     suspend fun devPageOf(w: HubWorkspace, path: String = "/"): String {
-        val secure = securePageOf(w, path) ?: return pageOf(w, path)
+        val secure = address.securePageOf(w, path) ?: return pageOf(w, path)
         return if (answers(secure)) secure else pageOf(w, path)
     }
-
-    private fun slashed(path: String) = if (path.startsWith("/")) path else "/$path"
 
     private suspend fun answers(url: String): Boolean = withContext(Dispatchers.IO) {
         try {

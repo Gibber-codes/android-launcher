@@ -66,4 +66,6 @@ dependencies {
     // Draws a game's SVG icon (Vite and many web games ship only an SVG favicon).
     implementation("com.caverock:androidsvg-aar:1.4")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json, so tests can read the hub's answers: Android's stub returns empty values.
+    testImplementation("org.json:json:20240303")
 }
