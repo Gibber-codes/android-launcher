@@ -111,14 +111,12 @@ class HubApi(hubUrl: String) {
 
     fun pageOf(w: HubWorkspace, path: String = "/"): String = address.pageOf(w, path)
 
-    private fun securePageOf(w: HubWorkspace, path: String = "/"): String? = address.securePageOf(w, path)
-
     /**
      * A game's dev build: its https page when that answers, so it can use the microphone, else its
      * plain page, since Tailscale serves over https only the ports it was told to.
      */
     suspend fun devPageOf(w: HubWorkspace, path: String = "/"): String {
-        val secure = securePageOf(w, path) ?: return pageOf(w, path)
+        val secure = address.securePageOf(w, path) ?: return pageOf(w, path)
         return if (answers(secure)) secure else pageOf(w, path)
     }
 
