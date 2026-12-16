@@ -252,7 +252,7 @@ private fun Tick(on: Boolean, modifier: Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppCell(app: AppEntry, actions: List<RowAction>, line: Boolean = false, onHold: () -> Unit = {}) {
-    val context = LocalContext.current
+    val opener = LocalOpener.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Column(
@@ -261,11 +261,11 @@ fun AppCell(app: AppEntry, actions: List<RowAction>, line: Boolean = false, onHo
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { Apps.launch(context, app) },
+                    onClick = { opener.open(app) },
                     onLongClick = { onHold(); menuOpen = true },
                 ),
         ) {
-            if (line && !HubGames.isGame(app)) {
+            if (line && app.kind.gameId == null) {
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { AppIcon(app, 30.dp, mono = true) }
             } else {
                 AppTile(app, 52.dp, badge = Badges.counts[app.packageName] ?: 0)

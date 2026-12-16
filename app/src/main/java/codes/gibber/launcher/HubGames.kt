@@ -7,33 +7,13 @@ import android.graphics.Typeface
 
 /** The hub's games as apps of their own: on the home screen and in the app list. */
 object HubGames {
-    private const val PREFIX = "hub-game:"
-    private const val LIVE = "hub-live:"
-
-    /** Set by the launcher: open a game's menu. */
-    var open: (String) -> Unit = {}
-
-    /** Set by the launcher: play a game's newest Netlify version full screen. */
-    var play: (String) -> Unit = {}
-
     /** A Game's icon that opens its pop-up. The Game catalogue lists these. */
     fun menuEntry(packageName: String, id: String, name: String) =
-        AppEntry(label = name, packageName = packageName, activityName = PREFIX + id, isGame = true)
+        AppEntry(label = name, packageName = packageName, activityName = AppKind.GAME + id, isGame = true)
 
     /** A Game's app that plays its Live site. */
     fun liveEntry(packageName: String, id: String, name: String) =
-        AppEntry(label = name, packageName = packageName, activityName = LIVE + id, isGame = true)
-
-    /** Any of the hub's games, the menu icon or the live app. */
-    fun isGame(app: AppEntry) = isMenu(app) || isLive(app)
-
-    /** The Dev page icon that opens the game's menu. */
-    fun isMenu(app: AppEntry) = app.activityName.startsWith(PREFIX)
-
-    /** The app that opens the newest Netlify version. */
-    fun isLive(app: AppEntry) = app.activityName.startsWith(LIVE)
-
-    fun idOf(app: AppEntry) = app.activityName.removePrefix(PREFIX).removePrefix(LIVE)
+        AppEntry(label = name, packageName = packageName, activityName = AppKind.LIVE + id, isGame = true)
 
     /** A plain icon: the game's first letter in white on a dark tile with a white line round it. */
     fun tile(name: String, size: Int): Bitmap {

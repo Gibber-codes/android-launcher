@@ -95,16 +95,18 @@ object Sections {
     fun of(app: AppEntry, moved: Map<String, String>, hubProjects: Set<String>): String {
         moved[app.key]?.let { m -> return RENAMED[m] ?: m }
         // A game's live app waits in the app list; its menu icon sits on the Dev page.
-        if (HubGames.isLive(app)) return "Play"
-        if (HubGames.isGame(app)) return if (HubGames.idOf(app) in hubProjects) "Dev tools" else "My games"
-        if (HubLink.isIdeas(app)) return "Other"
-        if (HubLink.isSettings(app)) return "Dev tools"
-        if (HubLink.isOwn(app)) return "Dev tools"
+        when (val kind = app.kind) {
+            is AppKind.GameLive -> return "Play"
+            is AppKind.GameMenu -> return if (kind.id in hubProjects) "Dev tools" else "My games"
+            AppKind.Ideas -> return "Other"
+            AppKind.Hub, AppKind.Settings -> return "Dev tools"
+            AppKind.Shortcut, AppKind.Android -> {}
+        }
         if (app.packageName in HOME) return "Apps"
         // Claude Duet and other Claude apps, by name, since their package names vary.
         if (app.label.contains("Claude", ignoreCase = true) || app.label.contains("Gemini", ignoreCase = true)) return "Dev tools"
         if (app.label.contains("JBL", ignoreCase = true)) return "Media"
-        if (Shortcuts.isShortcut(app)) return "Other"
+        if (app.kind == AppKind.Shortcut) return "Other"
         KNOWN[app.packageName]?.let { return it }
         if (app.isGame) return "Play"
         return when (app.category) {

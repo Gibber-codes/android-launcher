@@ -53,25 +53,28 @@ object Apps {
             .toList()
             .plus(Shortcuts.load(context))
             .plus(GameCatalogue.of(context).entries(context.packageName))
-            .plus(HubLink.entries(context))
+            .plus(HubLink.entries(context.packageName))
             .sortedBy { it.label.lowercase() }
     }
 
-    fun loadIcon(context: Context, app: AppEntry, sizePx: Int): Bitmap? =
-        when {
-            HubGames.isGame(app) -> GameIcons.cached(context, HubGames.idOf(app), sizePx) ?: HubGames.tile(app.label, sizePx)
-            HubLink.isOwn(app) -> try {
+    fun loadIcon(context: Context, app: AppEntry, sizePx: Int): Bitmap? {
+        val kind = app.kind
+        val game = kind.gameId
+        return when {
+            game != null -> GameIcons.cached(context, game, sizePx) ?: HubGames.tile(app.label, sizePx)
+            kind.isOwn -> try {
                 context.packageManager.getApplicationIcon(context.packageName).toBitmap(sizePx)
             } catch (e: Exception) {
                 null
             }
-            Shortcuts.isShortcut(app) -> Shortcuts.loadIcon(context, app, sizePx)
+            kind == AppKind.Shortcut -> Shortcuts.loadIcon(context, app, sizePx)
             else -> appIcon(context, app, sizePx)
         }
+    }
 
     /** The icon of an app or pinned shortcut as Android gives it, not yet drawn. */
     fun iconDrawable(context: Context, app: AppEntry): Drawable? =
-        if (Shortcuts.isShortcut(app)) Shortcuts.iconDrawable(context, app)
+        if (app.kind == AppKind.Shortcut) Shortcuts.iconDrawable(context, app)
         else try {
             context.packageManager.getActivityIcon(ComponentName(app.packageName, app.activityName))
         } catch (e: Exception) {
@@ -80,7 +83,7 @@ object Apps {
 
     /** The address a web app installed from Chrome opens, when it is one. */
     fun webAppAddress(context: Context, app: AppEntry): String? = try {
-        if (Shortcuts.isShortcut(app)) null
+        if (app.kind == AppKind.Shortcut) null
         else context.packageManager
             .getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA)
             .metaData?.getString("org.chromium.webapk.shell_apk.startUrl")
@@ -96,17 +99,8 @@ object Apps {
         null
     }
 
-    /** Set by the launcher: counts each launch, for Search's Used most. */
-    var onLaunch: (AppEntry) -> Unit = {}
-
-    fun launch(context: Context, app: AppEntry) {
-        onLaunch(app)
-        if (HubGames.isLive(app)) return HubGames.play(HubGames.idOf(app))
-        if (HubGames.isGame(app)) return HubGames.open(HubGames.idOf(app))
-        if (HubLink.isHub(app)) return HubLink.open()
-        if (HubLink.isSettings(app)) return HubLink.openSettings()
-        if (HubLink.isIdeas(app)) return HubLink.openIdeas()
-        if (Shortcuts.isShortcut(app)) return Shortcuts.launch(context, app)
+    /** Starts an app installed on the phone. The [Opener] is what opens anything in the list. */
+    fun start(context: Context, app: AppEntry) {
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(ComponentName(app.packageName, app.activityName))
@@ -127,9 +121,15 @@ object Apps {
     fun games(apps: List<AppEntry>, added: Set<String>, removed: Set<String>): List<AppEntry> =
         apps.filter { (it.isGame || it.key in added) && it.key !in removed }
 
+    /** The list without a Game's pop-up icon when the Game has a Live app, so each Game shows once. */
+    fun oneEntryPerGame(apps: List<AppEntry>): List<AppEntry> {
+        val live = apps.mapNotNull { (it.kind as? AppKind.GameLive)?.id }.toSet()
+        return apps.filterNot { (it.kind as? AppKind.GameMenu)?.id in live }
+    }
+
     /** An app you put on the phone, or an update to one it came with; not this launcher's own entries. */
     fun canUninstall(context: Context, app: AppEntry): Boolean {
-        if (HubLink.isOwn(app) || Shortcuts.isShortcut(app)) return false
+        if (app.kind != AppKind.Android) return false
         return try {
             val info = context.packageManager.getApplicationInfo(app.packageName, 0)
             val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0

@@ -68,6 +68,7 @@ fun Search(
     onAskMove: (AppEntry) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val opener = LocalOpener.current
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) {
         if (query.isBlank()) apps else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
@@ -123,7 +124,7 @@ fun Search(
                                 actions = buildList {
                                     val app = line.app
                                     add(RowAction("Move to a section") { onAskMove(app) })
-                                    if (Shortcuts.isShortcut(app)) add(RowAction("Remove shortcut") {
+                                    if (app.kind == AppKind.Shortcut) add(RowAction("Remove shortcut") {
                                         Shortcuts.remove(context, app)
                                         onFavoritesChange(favorites - app.key)
                                         onAppsChanged()
@@ -152,7 +153,7 @@ fun Search(
                         textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                         cursorBrush = SolidColor(Color.White),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let { Apps.launch(context, it) } }),
+                        keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let { opener.open(it) } }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
@@ -166,7 +167,7 @@ fun Search(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchRow(app: AppEntry, actions: List<RowAction>) {
-    val context = LocalContext.current
+    val opener = LocalOpener.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -175,7 +176,7 @@ private fun SearchRow(app: AppEntry, actions: List<RowAction>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp)
-                .combinedClickable(onClick = { Apps.launch(context, app) }, onLongClick = { menuOpen = true }),
+                .combinedClickable(onClick = { opener.open(app) }, onLongClick = { menuOpen = true }),
         ) {
             AppTile(app, 36.dp, corner = 10.dp)
             Text(app.label, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

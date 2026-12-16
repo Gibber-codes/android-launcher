@@ -47,8 +47,9 @@ fun AppIcon(app: AppEntry, size: Dp, mono: Boolean = false) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
     // A game's picture can arrive later, so its version is part of the key.
-    val useMono = mono && !HubGames.isGame(app)
-    val cacheKey = if (HubGames.isGame(app)) "${app.key}@$px#${GameIcons.version}" else "${app.key}@$px${if (useMono) "~mono" else ""}"
+    val isGame = app.kind.gameId != null
+    val useMono = mono && !isGame
+    val cacheKey = if (isGame) "${app.key}@$px#${GameIcons.version}" else "${app.key}@$px${if (useMono) "~mono" else ""}"
     // Keyed on the app: when a spot is reused for another app (after one is removed),
     // it must show that app's icon, never the old one's.
     val bitmap by produceState<Bitmap?>(initialValue = iconCache.get(cacheKey), cacheKey) {
@@ -73,7 +74,7 @@ fun AppIcon(app: AppEntry, size: Dp, mono: Boolean = false) {
 fun AppTile(app: AppEntry, size: Dp, corner: Dp = 14.dp, badge: Int = 0) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
-    val cacheKey = "${app.key}@$px~tile#${if (HubGames.isGame(app)) GameIcons.version else 0}"
+    val cacheKey = "${app.key}@$px~tile#${if (app.kind.gameId != null) GameIcons.version else 0}"
     val bitmap by produceState<Bitmap?>(initialValue = iconCache.get(cacheKey), cacheKey) {
         value = iconCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
             tileBitmap(context, app, px)?.also { iconCache.put(cacheKey, it) }
@@ -85,11 +86,11 @@ fun AppTile(app: AppEntry, size: Dp, corner: Dp = 14.dp, badge: Int = 0) {
             modifier = Modifier
                 .size(size)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(corner))
-                .background(if (HubLink.isIdeas(app)) Color(0xFFF2C230) else Color(0xFF16121F)),
+                .background(if (app.kind == AppKind.Ideas) Color(0xFFF2C230) else Color(0xFF16121F)),
         ) {
             val bmp = bitmap
             when {
-                HubLink.isIdeas(app) -> Glyph(Glyphs.Bulb, size * 0.5f, Color(0xFF222222))
+                app.kind == AppKind.Ideas -> Glyph(Glyphs.Bulb, size * 0.5f, Color(0xFF222222))
                 bmp != null -> Image(bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.size(size))
             }
         }
@@ -112,7 +113,7 @@ fun AppTile(app: AppEntry, size: Dp, corner: Dp = 14.dp, badge: Int = 0) {
 }
 
 private fun tileBitmap(context: android.content.Context, app: AppEntry, px: Int): Bitmap? {
-    if (HubGames.isGame(app) || HubLink.isOwn(app) || Shortcuts.isShortcut(app)) return Apps.loadIcon(context, app, px)
+    if (app.kind != AppKind.Android) return Apps.loadIcon(context, app, px)
     val d = Apps.iconDrawable(context, app) ?: return null
     return try {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -147,7 +148,7 @@ fun AppRow(
     actions: List<RowAction>,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
+    val opener = LocalOpener.current
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
@@ -155,7 +156,7 @@ fun AppRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { Apps.launch(context, app) },
+                    onClick = { opener.open(app) },
                     onLongClick = { menuOpen = true },
                 )
                 .padding(vertical = 10.dp, horizontal = 4.dp),
