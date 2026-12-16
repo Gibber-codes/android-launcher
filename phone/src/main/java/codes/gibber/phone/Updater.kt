@@ -22,11 +22,46 @@ import java.net.URL
  */
 object Updater {
     private const val RELEASES = "https://api.github.com/repos/Gibber-codes/android-launcher/releases?per_page=100&page="
+    private const val REPO = "https://github.com/Gibber-codes/android-launcher"
 
     data class Release(val build: Int, val apkUrl: String)
 
-    /** The newest phone build. Launcher builds share the list, so it looks through a few pages. */
-    suspend fun latest(): Release? = withContext(Dispatchers.IO) {
+    /** The newest phone build, from GitHub's API, or from its web pages once the API's hourly limit is used up. */
+    suspend fun latest(): Release? = fromApi() ?: fromPages()
+
+    /**
+     * GitHub's releases feed and web pages have no hourly limit, unlike the API, whose 60 an hour a phone
+     * network's shared address soon uses up. Each holds 10 releases, newest first, and launcher builds
+     * outnumber phone builds, so after the feed it reads a few older pages. None found there: null, as before.
+     */
+    private suspend fun fromPages(): Release? = withContext(Dispatchers.IO) {
+        val pages = listOf("$REPO/releases.atom") + (2..4).map { "$REPO/releases?page=$it" }
+        for (page in pages) {
+            val text = textOf(page) ?: return@withContext null
+            newestOnPage(text)?.let { return@withContext it }
+        }
+        null
+    }
+
+    private fun textOf(url: String): String? = try {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 15_000
+        if (conn.responseCode == 200) conn.inputStream.bufferedReader().use { it.readText() } else null
+    } catch (_: Exception) {
+        null
+    }
+
+    private val PHONE_TAG = Regex("""releases/tag/phone-(\d+)"""")
+
+    /** The newest phone-N build a releases feed or page links to, or null when it links to none. */
+    fun newestOnPage(text: String): Release? {
+        val build = PHONE_TAG.findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.maxOrNull() ?: return null
+        return Release(build, "$REPO/releases/download/phone-$build/gibber-phone.apk")
+    }
+
+    /** The newest phone build on the API. Launcher builds share the list, so it looks through a few pages. */
+    private suspend fun fromApi(): Release? = withContext(Dispatchers.IO) {
         try {
             var best: Release? = null
             for (page in 1..3) {
