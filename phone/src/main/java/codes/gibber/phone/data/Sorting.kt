@@ -71,15 +71,12 @@ object Sorting {
     fun threadName(context: Context, threadId: Long?): String? = threadId?.let { sorted(context).threads[it] }
 
     fun groupName(context: Context, addresses: Collection<String>): String? =
-        if (addresses.size < 2) null else sorted(context).names[groupKey(addresses)]
+        if (addresses.size < 2) null else sorted(context).names[Numbers.groupKey(addresses)]
 
     fun groupsOf(context: Context, person: Person): List<String> {
         val keys = person.numbers.map { Numbers.key(it.number) }.toSet()
         return sorted(context).groups.filter { g -> keys.any { it in g.keys } }.map { it.name }
     }
-
-    private fun groupKey(numbers: Collection<String>) =
-        numbers.map { Numbers.key(it) }.filter { it.isNotEmpty() }.sorted().joinToString(",")
 
     private fun parse(text: String): Sorted? = try {
         val o = JSONObject(text)
@@ -98,7 +95,7 @@ object Sorting {
         // A name by members only counts for two or more; one member could be a text with just that person.
         val names = named.mapNotNull { g ->
             val nums = strings(g.optJSONArray("numbers"))
-            if (nums.size < 2) null else groupKey(nums) to g.getString("name")
+            if (nums.size < 2) null else Numbers.groupKey(nums) to g.getString("name")
         }.toMap()
         val threads = named.mapNotNull { g ->
             g.optString("thread").toLongOrNull()?.let { it to g.getString("name") }

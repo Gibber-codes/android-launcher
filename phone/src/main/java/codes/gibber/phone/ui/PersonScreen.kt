@@ -80,9 +80,9 @@ import codes.gibber.phone.PhoneApp
 import codes.gibber.phone.Screen
 import codes.gibber.phone.data.Calls
 import codes.gibber.phone.data.Contacts
+import codes.gibber.phone.data.ConversationNames
 import codes.gibber.phone.data.History
 import codes.gibber.phone.data.GroupNames
-import codes.gibber.phone.data.Sorting
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
@@ -110,8 +110,9 @@ fun PersonScreen(main: MainActivity, screen: Screen.Person, resumes: Int) {
     var addresses by remember(screen) { mutableStateOf(screen.addresses) }
     var threadId by remember(screen) { mutableStateOf(screen.threadId) }
     // A chat-style group reaches the phone with one member; Claude's name for its thread says it's a group.
-    val chatGroup = addresses.size == 1 && Sorting.threadName(main, threadId) != null
-    val group = addresses.size > 1 || chatGroup
+    val names = remember(main) { ConversationNames.of(main) }
+    val chatGroup = names.isChatGroup(addresses, threadId)
+    val group = names.isGroup(addresses, threadId)
 
     val person by produceState<Person?>(null, screen.contactId, addresses, version) {
         value = withContext(Dispatchers.IO) {
@@ -142,7 +143,7 @@ fun PersonScreen(main: MainActivity, screen: Screen.Person, resumes: Int) {
     }
     var naming by remember { mutableStateOf(false) }
     val title = when {
-        group -> phoneName.let { n -> remember(addresses, version, renamed, n) { GroupNames.title(main, addresses, n, threadId) } }
+        group -> phoneName.let { n -> remember(addresses, version, renamed, n) { names.title(addresses, n, threadId) } }
         person != null -> person!!.name
         addresses.isNotEmpty() -> Numbers.pretty(addresses[0])
         else -> ""
@@ -276,7 +277,7 @@ fun PersonScreen(main: MainActivity, screen: Screen.Person, resumes: Int) {
         }
 
         if (naming) {
-            var name by remember { mutableStateOf(GroupNames.get(main, addresses) ?: Sorting.groupName(main, addresses) ?: "") }
+            var name by remember { mutableStateOf(names.startingName(addresses) ?: "") }
             AlertDialog(
                 onDismissRequest = { naming = false },
                 title = { Text("Name this group") },
@@ -308,7 +309,7 @@ fun PersonScreen(main: MainActivity, screen: Screen.Person, resumes: Int) {
             if (group && !chatGroup && renamed >= 0 && phoneName == null && !GroupNames.asked(main, addresses)) {
                 item(key = "name-group") {
                     // Claude's name for it, from the sorting on your PC, is filled in for you to keep or change.
-                    val suggested = remember { Sorting.groupName(main, addresses) }
+                    val suggested = remember { names.claudesName(addresses) }
                     var name by remember { mutableStateOf(suggested ?: "") }
                     Column(
                         Modifier.padding(vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink.Card).padding(14.dp),
@@ -381,7 +382,7 @@ fun PersonScreen(main: MainActivity, screen: Screen.Person, resumes: Int) {
         // People sends plain texts, so a reply here reaches only the one member the phone knows, not the group.
         if (chatGroup) {
             Text(
-                "Replies here go only to ${Contacts.lookup(main, addresses[0])?.name ?: Numbers.pretty(addresses[0])}, as a text, not to the whole group.",
+                "Replies here go only to ${names.sender(addresses[0])}, as a text, not to the whole group.",
                 color = Ink.Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
@@ -499,7 +500,7 @@ private fun Bubble(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         if (showName && msg.from != null) {
             Text(
-                Contacts.lookup(main, msg.from)?.name ?: Numbers.pretty(msg.from),
+                remember(main) { ConversationNames.of(main) }.sender(msg.from),
                 color = Ink.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp),
             )
         }
