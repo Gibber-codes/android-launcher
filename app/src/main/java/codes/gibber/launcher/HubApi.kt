@@ -51,6 +51,20 @@ data class WaitingSession(
     val link: String?,
 )
 
+/**
+ * A hand-off another session left on the PC, ready to start there as a new session (the hub's
+ * `/api/handoffs`). [title] is its card, else its folder's name; [at] is when it was written, 0 when unknown.
+ */
+data class Handoff(
+    val id: String,
+    val title: String,
+    val firstLine: String,
+    val at: Long,
+    /** Whether the hub can start it: false with [why], null when the hub didn't say. */
+    val startable: Boolean?,
+    val why: String?,
+)
+
 /** Asks the hub on the PC; [HubAnswers] reads what it answers and [HubAddress] builds its pages. */
 class HubApi(hubUrl: String) {
     private val address = HubAddress(hubUrl)
@@ -103,9 +117,18 @@ class HubApi(hubUrl: String) {
     /** The sessions waiting on you, newest first (`/api/waiting`, a hub add-on). Null when the hub can't be reached. */
     suspend fun waiting(): List<WaitingSession>? = text("/api/waiting")?.let(HubAnswers::waiting)
 
+    /** The hand-offs ready to start, newest first. Null when the hub can't be reached. */
+    suspend fun handoffs(): List<Handoff>? = text("/api/handoffs")?.let(HubAnswers::handoffs)
+
+    /** Starts a hand-off on the PC, in a terminal there. Null when it started, or what the hub said went wrong. */
+    suspend fun startHandoff(id: String): String? = pressAt("/api/handoffs/start", id)
+
     /** Starts or stops a workspace. Null when it worked, or what the hub said went wrong. */
-    suspend fun press(what: String, id: String): String? {
-        val a = call("/api/workspaces/$what", JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
+    suspend fun press(what: String, id: String): String? = pressAt("/api/workspaces/$what", id)
+
+    /** Posts `{ id }` to one of the hub's presses: null when it worked, else what went wrong. */
+    private suspend fun pressAt(path: String, id: String): String? {
+        val a = call(path, JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
         return HubAnswers.pressProblem(a.code, a.body)
     }
 

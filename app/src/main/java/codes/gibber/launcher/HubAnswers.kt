@@ -2,6 +2,7 @@ package codes.gibber.launcher
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 
 /**
  * Reads the text of each answer from the hub on the PC, the same way its own page reads it.
@@ -88,7 +89,26 @@ object HubAnswers {
         }
     }
 
-    /** A start or stop's answer: null when it worked, else what the hub said went wrong. */
+    /**
+     * `/api/handoffs`: the hand-offs ready to start, as the hub orders them (newest first). A row is
+     * titled by its card, else its folder's name, and shows its words' first line. One with no id is dropped.
+     */
+    fun handoffs(text: String): List<Handoff>? {
+        val arr = (parse(text) as? JSONObject)?.optJSONArray("handoffs") ?: return null
+        return arr.objects().mapNotNull { h ->
+            val id = h.str("id") ?: return@mapNotNull null
+            Handoff(
+                id = id,
+                title = h.str("card") ?: h.str("folder").orEmpty(),
+                firstLine = h.str("words").orEmpty().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty(),
+                at = h.str("writtenAt")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L,
+                startable = if (h.isNull("startable")) null else h.optBoolean("startable"),
+                why = h.str("why"),
+            )
+        }
+    }
+
+    /** A press's answer (a workspace's start or stop, a hand-off's start): null when it worked, else what the hub said went wrong. */
     fun pressProblem(code: Int, body: String): String? {
         if (code in 200..299) return null
         return (parse(body) as? JSONObject)?.optString("error")?.ifBlank { null } ?: "The hub said no (error $code)."

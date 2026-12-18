@@ -104,4 +104,41 @@ class HubAnswersTest {
         assertEquals("The hub said no (error 403).", HubAnswers.pressProblem(403, "Forbidden"))
         assertEquals("The hub said no (error 500).", HubAnswers.pressProblem(500, """{"error":""}"""))
     }
+
+    // A copy of what the live hub answered a phone on 2026-12-17 (GWS-259's hub: folder names only,
+    // with startable and why), words cut short, one given two lines and one with no card.
+    private val readyText = """{"handoffs":[
+        {"id":"bw-72-20261218-0320","folder":"games","words":"/implement-spec BW-P9 (board BW, Game Kit).\nPlan BW-P9 holds the spec.",
+         "card":"BW-72","session":"local_3c802d57-f8ed-46b6-a479-4855c50f8d9f","writtenAt":"2026-12-18T03:20:00.000Z","startable":true,"why":null},
+        {"id":"gcc-27-20261218-0204","folder":"gibbercodes","words":"GCC-27, the first gibbercodes video.","card":"GCC-27","session":null,
+         "writtenAt":"2026-12-18T02:04:00.000Z","startable":false,
+         "why":"Not a folder the hub knows: This hub, a project on This hub that has a start, or a worktree in either one's .claude/worktrees/."},
+        {"id":"metro-20261218-0033","folder":"metro-batch-3","words":"\n  Fix the review's findings.  ","card":null,"session":null,
+         "writtenAt":"2026-12-18T00:33:00.000Z","startable":null,"why":null},
+        {"id":"","folder":"x","words":"no id","writtenAt":"2026-12-18T00:00:00.000Z"},
+        "not a hand-off"
+    ]}"""
+
+    @Test
+    fun readyHandoffsAreReadWithTheirCardFirstLineAndWhetherTheyStart() {
+        val ready = HubAnswers.handoffs(readyText)!!
+        assertEquals(listOf("bw-72-20261218-0320", "gcc-27-20261218-0204", "metro-20261218-0033"), ready.map { it.id })
+        assertEquals(Handoff("bw-72-20261218-0320", "BW-72", "/implement-spec BW-P9 (board BW, Game Kit).", 1_797_564_000_000, true, null), ready[0])
+        assertEquals(false, ready[1].startable)
+        assertEquals(true, ready[1].why!!.startsWith("Not a folder the hub knows"))
+        // No card: the folder's name. Words' first line, without the blank line or spaces around it.
+        assertEquals("metro-batch-3", ready[2].title)
+        assertEquals("Fix the review's findings.", ready[2].firstLine)
+        // A hub that can't tell (null), or one from before GWS-259 (no startable), is left to say at the start.
+        assertNull(ready[2].startable)
+        assertNull(HubAnswers.handoffs("""{"handoffs":[{"id":"a","folder":"f","words":"w","writtenAt":"2026-12-18T00:00:00Z"}]}""")!![0].startable)
+    }
+
+    @Test
+    fun aHandoffWithABadDateHasNoTimeAndAnAnswerThatIsNotHandoffsIsNone() {
+        assertEquals(0L, HubAnswers.handoffs("""{"handoffs":[{"id":"a","folder":"f","words":"w","writtenAt":"soon"}]}""")!![0].at)
+        assertNull(HubAnswers.handoffs("""{"sessions":[]}"""))
+        assertNull(HubAnswers.handoffs("<html>not the hub</html>"))
+        assertEquals(emptyList<Handoff>(), HubAnswers.handoffs("""{"handoffs":[]}"""))
+    }
 }

@@ -24,8 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
@@ -51,6 +56,14 @@ fun MyApps(kit: PageKit, hubUrl: String, seenBuild: Int, onOpenSearch: () -> Uni
     val waiting by produceState<List<WaitingSession>?>(null, hubUrl) {
         while (true) {
             value = if (hubUrl.isBlank()) null else HubApi(hubUrl).waiting()
+            delay(30_000)
+        }
+    }
+    // The hand-offs, asked every half minute and again right after a start, whether or not it worked.
+    var handoffAsks by remember { mutableIntStateOf(0) }
+    val ready by produceState<List<Handoff>?>(null, hubUrl, handoffAsks) {
+        while (true) {
+            value = if (hubUrl.isBlank()) null else HubApi(hubUrl).handoffs()
             delay(30_000)
         }
     }
@@ -75,6 +88,7 @@ fun MyApps(kit: PageKit, hubUrl: String, seenBuild: Int, onOpenSearch: () -> Uni
                 modifier = Modifier.weight(1f).verticalScroll(scroll).padding(top = 18.dp, bottom = 18.dp),
             ) {
                 WaitingOnYou(waiting, hubUrl.isNotBlank())
+                ReadyToStart(ready, hubUrl) { handoffAsks++ }
                 SectionsArea(
                     sections = listOf(MY_APPS),
                     cells = mapOf(MY_APPS to mine),
@@ -120,6 +134,58 @@ private fun WaitingOnYou(sessions: List<WaitingSession>?, asked: Boolean) {
                 onClick = { openSession(context, s.link) },
             )
         }
+    }
+}
+
+/**
+ * Ready to start: the hand-offs other sessions left on the PC, newest first, each its card (else its
+ * folder) in bold, how long ago it was written and its words' first line. A tap starts it on the PC with Remote
+ * Control on, then opens the Claude app, where it shows under its card. One the hub can't start says why
+ * and takes no tap. Dropping one stays on the PC's Desk. None, or the PC out of reach, no section
+ * (Waiting on you already says the PC can't be reached).
+ */
+@Composable
+private fun ReadyToStart(handoffs: List<Handoff>?, hubUrl: String, onPressed: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var starting by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    if (handoffs.isNullOrEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Head("Ready to start")
+        handoffs.forEach { h ->
+            val can = h.startable != false
+            // One start at a time: a second tap while one is under way does nothing.
+            val start: (() -> Unit)? = if (!can || starting != null) null else ({
+                starting = h.id
+                problem = null
+                scope.launch {
+                    val said = HubApi(hubUrl).startHandoff(h.id)
+                    starting = null
+                    onPressed() // refused too: the hub may say it was started already
+                    if (said == null) {
+                        openSession(context, null)
+                    } else {
+                        problem = said
+                    }
+                }
+            })
+            StatusRow(
+                dot = if (can) Dark.Green else Dark.W40,
+                title = h.title,
+                sub = if (!can) h.why ?: "The hub can't start it" else listOf(if (h.at > 0) agoOf(h.at) else "", h.firstLine)
+                    .filter { it.isNotBlank() }.joinToString(" · "),
+                action = when {
+                    !can -> null
+                    starting == h.id -> "Starting…"
+                    else -> "Start"
+                },
+                onAction = { start?.invoke() },
+                onClick = start,
+                bold = true,
+            )
+        }
+        problem?.let { Text(it, color = Dark.Red, fontSize = 12.sp) }
     }
 }
 
