@@ -16,6 +16,14 @@ _Avoid_: app drawer, all apps, the swipe-up menu
 The **Section** at the top of **My apps** listing the Claude Code sessions waiting for Gabriel's answer.
 _Avoid_: inbox, notifications, to-do
 
+**Hand-off**:
+What a session leaves on the PC's hub for the next session to start from: a folder, the words it is told and its **Card**.
+_Avoid_: handover, next chat, queued session
+
+**Ready to start**:
+The **Section** under **Waiting on you** listing the **Hand-offs**; a tap starts one on the PC.
+_Avoid_: queue, pending sessions
+
 **Search**:
 Every app A to Z with the letter strip, opened by tapping the search bar in **My apps**.
 _Avoid_: search page, app list
