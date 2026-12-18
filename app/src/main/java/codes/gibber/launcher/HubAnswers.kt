@@ -99,8 +99,8 @@ object HubAnswers {
             val id = h.str("id") ?: return@mapNotNull null
             Handoff(
                 id = id,
-                title = h.str("card") ?: h.optString("folder"),
-                firstLine = h.optString("words").lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty(),
+                title = h.str("card") ?: h.str("folder").orEmpty(),
+                firstLine = h.str("words").orEmpty().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty(),
                 at = h.str("writtenAt")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L,
                 startable = if (h.isNull("startable")) null else h.optBoolean("startable"),
                 why = h.str("why"),
@@ -108,7 +108,7 @@ object HubAnswers {
         }
     }
 
-    /** A start or stop's answer: null when it worked, else what the hub said went wrong. */
+    /** A press's answer (a workspace's start or stop, a hand-off's start): null when it worked, else what the hub said went wrong. */
     fun pressProblem(code: Int, body: String): String? {
         if (code in 200..299) return null
         return (parse(body) as? JSONObject)?.optString("error")?.ifBlank { null } ?: "The hub said no (error $code)."

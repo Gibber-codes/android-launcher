@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,7 +104,7 @@ fun HomePage(kit: PageKit, prefs: Prefs, onOpenPlayer: () -> Unit, onHoldEmpty: 
 
 /** A row in a list: a dot, a name over a line, and a word at the right. */
 @Composable
-fun StatusRow(dot: Color, title: String, sub: String, action: String?, onAction: () -> Unit = {}, onClick: (() -> Unit)? = null) {
+fun StatusRow(dot: Color, title: String, sub: String, action: String?, onAction: () -> Unit = {}, onClick: (() -> Unit)? = null, bold: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -114,7 +115,7 @@ fun StatusRow(dot: Color, title: String, sub: String, action: String?, onAction:
     ) {
         Dot(dot)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = if (bold) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = Dark.W62, fontSize = 12.sp, maxLines = 2)
         }
         if (action != null) {

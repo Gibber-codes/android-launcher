@@ -17,7 +17,7 @@ The **Section** at the top of **My apps** listing the Claude Code sessions waiti
 _Avoid_: inbox, notifications, to-do
 
 **Hand-off**:
-What a session leaves on the PC's hub for the next session to start from: a folder, the words it is told and its **Card**.
+What a session leaves on the PC's hub for the next session to start from: a folder, the words it is told and, mostly, its **Card**.
 _Avoid_: handover, next chat, queued session
 
 **Ready to start**:

@@ -121,14 +121,14 @@ class HubApi(hubUrl: String) {
     suspend fun handoffs(): List<Handoff>? = text("/api/handoffs")?.let(HubAnswers::handoffs)
 
     /** Starts a hand-off on the PC, in a terminal there. Null when it started, or what the hub said went wrong. */
-    suspend fun startHandoff(id: String): String? {
-        val a = call("/api/handoffs/start", JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
-        return HubAnswers.pressProblem(a.code, a.body)
-    }
+    suspend fun startHandoff(id: String): String? = pressAt("/api/handoffs/start", id)
 
     /** Starts or stops a workspace. Null when it worked, or what the hub said went wrong. */
-    suspend fun press(what: String, id: String): String? {
-        val a = call("/api/workspaces/$what", JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
+    suspend fun press(what: String, id: String): String? = pressAt("/api/workspaces/$what", id)
+
+    /** Posts `{ id }` to one of the hub's presses: null when it worked, else what went wrong. */
+    private suspend fun pressAt(path: String, id: String): String? {
+        val a = call(path, JSONObject().put("id", id)) ?: return "Couldn't reach your PC."
         return HubAnswers.pressProblem(a.code, a.body)
     }
 
