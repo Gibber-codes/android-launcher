@@ -6,3 +6,4 @@
 - Checks run on GitHub: push the job branch and read its build, which compiles and runs the unit tests. Where `java` isn't on the PATH, that build is the only compile.
 - Before merging, review the branch with `matt-code-review` against its card.
 - Merging into `main` (`--no-ff`, in card order) and pushing `main` are Gabriel's word: every push to `main` posts a release the phone's Update button installs, unless the pushed head commit's message (the merge's) holds `[no release]`.
+- Before asking to push `main`, run `git fetch` and `git log origin/main..main`: every commit it lists ships with the push, so name them all when asking (GWS-258 pushed GWS-216's unpushed merges unasked).
