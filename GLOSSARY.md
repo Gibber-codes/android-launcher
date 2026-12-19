@@ -12,6 +12,10 @@ _Avoid_: home page, main page, tab
 What swiping up from **Home** opens: every app not on **Home**, then **Games**.
 _Avoid_: app drawer, all apps, the swipe-up menu
 
+**Dev**:
+The screen a swipe left in **My apps** opens: what the PC's hub has, for working on things rather than using the phone. Its chats, hand-offs, projects with their rail pages, and the hub's places (plan GWS-P15).
+_Avoid_: dev tools, Gibber Hub (on the phone), hub page
+
 **Waiting on you**:
 The **Section** at the top of **My apps** listing the Claude Code sessions waiting for Gabriel's answer.
 _Avoid_: inbox, notifications, to-do
