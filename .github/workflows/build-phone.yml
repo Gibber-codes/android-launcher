@@ -1,8 +1,8 @@
 name: Build Gibber Phone
 
 # People, the calls and contacts app. It builds on any branch that changes it, to check it compiles;
-# each signed build from main is posted as a "phone-N" pre-release (unless its message says "[no release]"), so the launcher's own Update
-# button never picks it up.
+# each signed build from main is posted as a "phone-N" pre-release, so the launcher's own Update
+# button never picks it up. "[no release]" in the pushed head commit's message builds without posting.
 on:
   push:
     paths:
@@ -56,7 +56,6 @@ jobs:
           name: gibber-phone-apk
           path: gibber-phone.apk
 
-      # "[no release]" in the pushed head commit's message builds without posting, as in build-apk.yml.
       - name: Post the build
         if: steps.key.outputs.signed == 'true' && github.ref_name == 'main' && !contains(github.event.head_commit.message, '[no release]')
         env:
